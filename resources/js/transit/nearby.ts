@@ -1,4 +1,5 @@
 import { meters, walkMinutes } from './geo';
+import { canonical } from './lines';
 import type { Arrival, Direction, Line, Position, RegionIndex, TripRow } from './types';
 
 /** Arrivals by "<agency>:<stop>", in time order. */
@@ -83,7 +84,7 @@ export function nearbyLines(index: RegionIndex, closest: [number, Choice[]][], a
     const options = choices.map((choice) => ({
       choice,
       times: (arrivals[choice.stopId] ?? [])
-        .filter(([code, way, , time]) => code === line.code && way === direction && time >= now - 15)
+        .filter(([code, way, , time]) => way === direction && (code === line.code || canonical(`${line.agency}:${code}`) === lineId(line)) && time >= now - 15)
         .map(([, , headsign, time, trip]) => ({ time, trip, headsign })),
     }));
     const option = options.find(({ times }) => times.length > 0) ?? options[0];
