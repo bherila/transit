@@ -67,6 +67,53 @@ void test('nearby, switch direction, pin, reopen offline and refresh when online
   assert.equal(await offline.isVisible(), false);
 });
 
+void test('route names, keyboard focus and large text fit a narrow viewport', async (t) => {
+  const { page, button } = await visit(t);
+  await page.setViewportSize({ width: 320, height: 568 });
+  const place = button(/Near Market/);
+  await place.waitFor();
+  const fits = async () => {
+    await page.evaluate(() => document.fonts.ready);
+    const overflow = await page.locator('html, .screen, .bar, main, li, button, .badge, .sheet-body').evaluateAll(
+      (nodes) => nodes.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.className || el.nodeName),
+    );
+    assert.deepEqual(overflow, []);
+  };
+  const route = button(/City Transit 7.*To Park.*Market.*min/);
+  await route.waitFor();
+  await button(/City Transit 7.*show the other direction, to Lake/).waitFor();
+  await fits();
+  const badge = page.getByText('7', { exact: true });
+  // Old cached feeds can specify white on mid-gray (under 4.5:1).
+  assert.equal(await badge.evaluate((el) => getComputedStyle(el).color), 'rgb(0, 0, 0)');
+  const size = () => badge.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  const normal = await size();
+  await page.addStyleTag({ content: 'html { font-size: 200%; }' });
+  assert.equal(await size(), normal * 2);
+  await fits();
+
+  await place.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await dialog.waitFor();
+  assert.equal(await button('Close').evaluate((el) => el === document.activeElement), true);
+  await fits();
+  await button('Close').press('Enter');
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await place.evaluate((el) => el === document.activeElement), true);
+
+  await place.press('Enter');
+  await button('Region: Test Valley').click();
+  await button('Done').waitFor();
+  assert.equal(await button('Done').evaluate((el) => el === document.activeElement), true);
+  await fits();
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await place.evaluate((el) => el === document.activeElement), true);
+  await route.click();
+  await button('Back').waitFor();
+  await fits();
+});
+
 void test('a rough location offers a manual choice', async (t) => {
   const { page, button } = await visit(t, { accuracy: 1000 });
   await button(/Near Market/).waitFor();
