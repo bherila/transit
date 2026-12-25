@@ -32,7 +32,7 @@ export function betterFix(last: Fix | null, next: Fix): Fix {
   const moved = meters(last, next);
   const lastAccuracy = last.accuracy + Math.max(0, next.at - last.at) * METERS_PER_SECOND;
   if (next.accuracy > lastAccuracy && moved <= next.accuracy) return last;
-  if (moved < NOISE_METERS && next.accuracy > last.accuracy * 0.7) return { ...last, at: next.at };
+  if (moved < NOISE_METERS && next.accuracy > last.accuracy * 0.7) return { ...last, accuracy: Math.max(last.accuracy, next.accuracy), at: next.at };
 
   return next;
 }

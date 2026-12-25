@@ -31,6 +31,11 @@ describe('choosing between fixes', () => {
     }
   });
 
+  it('preserves the radius of a less accurate fix when suppressing coordinate jitter', () => {
+    const precise = fix(0, 10);
+    expect(betterFix(precise, fix(1, 150, 100))).toEqual(fix(0, 150, 100));
+  });
+
   it('ignores jitter but follows a walk', () => {
     expect(betterFix(fix(0, 10), fix(4, 10, 5))).toEqual(fix(0, 10, 5));
     const step = fix(12, 10, 8);
