@@ -24,7 +24,7 @@ describe('line status', () => {
   });
 
   it('does not claim a line is on time when nothing is running or nothing is known', () => {
-    expect(summarize({ running: null, alerts: [] }, 'trains').head).toBe('Nothing running right now');
+    expect(summarize({ running: null, alerts: [] }, 'trains').head).toBe('No live trips listed');
     expect(summarize(undefined, 'trains').head).toBe('Status not available');
   });
 
