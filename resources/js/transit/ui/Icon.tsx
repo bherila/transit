@@ -1,4 +1,6 @@
 const PATHS = {
+  download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+  search: 'M17 10a7 7 0 11-14 0 7 7 0 1114 0zm-2 5 6 6',
   locate: 'M12 6a6 6 0 100 12 6 6 0 000-12zM12 2v4M12 18v4M2 12h4M18 12h4',
   down: 'M6 9l6 6 6-6',
   next: 'M9 6l6 6-6 6',

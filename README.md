@@ -13,6 +13,11 @@ live arrivals for each. It starts with the San Francisco Bay Area: Muni, BART an
 
 ## How it works
 
+On the first visit, try the sample departures, pick a place or use your location.
+Returning riders go straight to their board. **Install Nearby** is available on both
+screens. It opens the browser's install prompt when available, or shows instructions
+for the device. The button stays hidden when running as a standalone app.
+
 Timetables (stops, lines and trips) are imported from the agencies' published GTFS files by
 `transit:import`. The scheduler runs `transit:refresh` every 30 seconds, which reads the
 GTFS-realtime feeds that are due and caches the result. Phones only read that copy, so the

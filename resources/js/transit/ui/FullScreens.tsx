@@ -1,28 +1,6 @@
 import type { Region } from '../types';
 
-const SAMPLES = [['14R', '#BF2B45', '#FFF'], ['Yellow', '#FFFF33', '#14181B'], ['J', '#A96614', '#FFF'], ['Local', '#DCDDDE', '#14181B']] as const;
-
-interface WelcomeProps {
-  onLocation: () => void;
-  onChoose: () => void;
-}
-
-export function Welcome({ onLocation, onChoose }: WelcomeProps) {
-  return (
-    <main className="full full-dark">
-      <div>
-        <div className="samples" aria-hidden="true">{SAMPLES.map(([code, background, color]) => <span key={code} style={{ background, color }}>{code}</span>)}</div>
-        <h1>See what’s leaving near you</h1>
-        <p>Live Muni, BART and Caltrain times for the closest stops, nearest first.</p>
-      </div>
-      <div className="full-actions">
-        <button type="button" className="big big-main" onClick={onLocation}>Use my location</button>
-        <button type="button" className="big" onClick={onChoose}>Pick a place instead</button>
-        <small>Your location stays on this device. We only ask our server about nearby stops.</small>
-      </div>
-    </main>
-  );
-}
+export { Welcome } from './Welcome';
 
 interface OutsideProps {
   regions: Region[];

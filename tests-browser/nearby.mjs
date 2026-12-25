@@ -5,12 +5,12 @@ import { chromium } from 'playwright-core';
 
 import { serve } from './fixture.mjs';
 
-async function visit(t, { latitude = 0, accuracy = 10 } = {}) {
+async function visit(t, { latitude = 0, accuracy = 10, welcome = false, userAgent } = {}) {
   const { origin, state } = await serve(t);
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const context = await browser.newContext({
-    viewport: { width: 390, height: 844 }, permissions: ['geolocation'],
+    userAgent, viewport: { width: 390, height: 844 }, permissions: ['geolocation'],
     geolocation: { latitude, longitude: 0, accuracy },
   });
   const errors = [];
@@ -26,7 +26,7 @@ async function visit(t, { latitude = 0, accuracy = 10 } = {}) {
   const button = (name) => page.getByRole('button', { name });
   await page.clock.install();
   await page.goto(origin);
-  await button('Use my location').click();
+  if (!welcome) await button('Use my location').click();
 
   return { page, context, state, button };
 }
@@ -59,7 +59,7 @@ void test('nearby, switch direction, pin, reopen offline and refresh when online
   await button(/To Lake from Library.*\d+:\d\d/).click();
   await page.getByText(/Pinned here toward Lake/).waitFor();
   await button('Back').click();
-  await button('All').click();
+  await button(/^All$/).click();
 
   state.minutes = 24;
   await context.setOffline(false);
@@ -67,22 +67,23 @@ void test('nearby, switch direction, pin, reopen offline and refresh when online
   assert.equal(await offline.isVisible(), false);
 });
 
+async function fits(page) {
+  await page.evaluate(() => document.fonts.ready);
+  const overflow = await page.locator('html, .home, .demo-board, dialog[open], .screen, .bar, main, li, button, .badge, .sheet-body').evaluateAll(
+    (nodes) => nodes.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.className || el.nodeName),
+  );
+  assert.deepEqual(overflow, []);
+}
+
 void test('route names, keyboard focus and large text fit a narrow viewport', async (t) => {
   const { page, button } = await visit(t);
   await page.setViewportSize({ width: 320, height: 568 });
   const place = button(/Near Market/);
   await place.waitFor();
-  const fits = async () => {
-    await page.evaluate(() => document.fonts.ready);
-    const overflow = await page.locator('html, .screen, .bar, main, li, button, .badge, .sheet-body').evaluateAll(
-      (nodes) => nodes.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.className || el.nodeName),
-    );
-    assert.deepEqual(overflow, []);
-  };
   const route = button(/City Transit 7.*To Park.*Market.*min/);
   await route.waitFor();
   await button(/City Transit 7.*show the other direction, to Lake/).waitFor();
-  await fits();
+  await fits(page);
   const badge = page.getByText('7', { exact: true });
   // Old cached feeds can specify white on mid-gray (under 4.5:1).
   assert.equal(await badge.evaluate((el) => getComputedStyle(el).color), 'rgb(0, 0, 0)');
@@ -90,13 +91,13 @@ void test('route names, keyboard focus and large text fit a narrow viewport', as
   const normal = await size();
   await page.addStyleTag({ content: 'html { font-size: 200%; }' });
   assert.equal(await size(), normal * 2);
-  await fits();
+  await fits(page);
 
   await place.press('Enter');
   const dialog = page.getByRole('dialog');
   await dialog.waitFor();
   assert.equal(await button('Close').evaluate((el) => el === document.activeElement), true);
-  await fits();
+  await fits(page);
   await button('Close').press('Enter');
   await dialog.waitFor({ state: 'hidden' });
   assert.equal(await place.evaluate((el) => el === document.activeElement), true);
@@ -105,13 +106,13 @@ void test('route names, keyboard focus and large text fit a narrow viewport', as
   await button('Region: Test Valley').click();
   await button('Done').waitFor();
   assert.equal(await button('Done').evaluate((el) => el === document.activeElement), true);
-  await fits();
+  await fits(page);
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
   assert.equal(await place.evaluate((el) => el === document.activeElement), true);
   await route.click();
   await button('Back').waitFor();
-  await fits();
+  await fits(page);
 });
 
 void test('a rough location offers a manual choice', async (t) => {
@@ -129,6 +130,62 @@ void test('outside the region, choose to explore it anyway', async (t) => {
   await page.getByRole('heading', { name: 'No live times here yet' }).waitFor();
   await button('Look around the Test Valley').click();
   await button(/Central. Change place/).waitFor();
+});
+
+void test('explore sample times, install help and a place without requesting location', async (t) => {
+  const { page, button } = await visit(t, { welcome: true, userAgent: 'iPhone AppleWebKit Safari' });
+  assert.equal(await page.title(), 'Nearby');
+  const counts = page.locator('.demo-board .count');
+  await button('10 min').waitFor();
+  assert.deepEqual(await counts.allTextContents(), ['7 min', '6 min', '8 min']);
+  await button('10 min').click();
+  assert.deepEqual(await counts.allTextContents(), ['16 min', '13 min', '14 min']);
+  await button('Install Nearby').click();
+  const help = page.getByRole('dialog', { name: 'Install Nearby' });
+  await help.getByText('Add to Home Screen').waitFor();
+  await page.keyboard.press('Escape');
+  await button('Pick a place').click();
+  await page.getByRole('dialog').getByRole('button', { name: /Central/ }).click();
+  await button(/Central. Change place/).waitFor();
+  await page.reload();
+  await button(/Central. Change place/).waitFor();
+  assert.equal(await button('Pick a place').isVisible(), false);
+  await button('Install Nearby').waitFor();
+});
+
+void test('the welcome page and install dialog reflow with enlarged text', async (t) => {
+  const { page, button } = await visit(t, { welcome: true, userAgent: 'iPhone AppleWebKit Safari' });
+  await page.setViewportSize({ width: 320, height: 568 });
+  const install = button('Install Nearby');
+  await install.waitFor();
+  const size = () => install.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  const normal = await size();
+  await page.addStyleTag({ content: 'html { font-size: 200%; }' });
+  assert.equal(await size(), normal * 2);
+  await fits(page);
+  await install.press('Enter');
+  await page.getByRole('dialog').waitFor();
+  await fits(page);
+  await page.keyboard.press('Escape');
+  assert.equal(await install.evaluate((el) => el === document.activeElement), true);
+});
+
+void test('an install offer survives switching screens and uses the original click', async (t) => {
+  const { page, button } = await visit(t, { welcome: true });
+  await button('Use my location').waitFor();
+  await page.evaluate(() => {
+    const prompt = () => {
+      document.body.dataset.activation = String(navigator.userActivation.isActive);
+
+      return Promise.resolve({ outcome: 'accepted' });
+    };
+    window.dispatchEvent(Object.assign(new Event('beforeinstallprompt'), { prompt }));
+  });
+  await button('Use my location').click();
+  await button(/Near Market/).waitFor();
+  await button('Install Nearby').click();
+  await button('Install Nearby').waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('body').getAttribute('data-activation'), 'true');
 });
 
 void test('overlapping shell updates keep the current and previous builds, even after a failed update', async (t) => {

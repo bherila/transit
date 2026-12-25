@@ -18,7 +18,7 @@ import type { Direction, Region } from '../types';
 import { AccountNote } from './AccountNote';
 import { Outside, Welcome } from './FullScreens';
 import { Icon } from './Icon';
-import { InstallCard } from './InstallCard';
+import { InstallButton } from './InstallButton';
 import type { TripStops } from './LineScreen';
 import { LineScreen } from './LineScreen';
 import { NearbyList } from './NearbyList';
@@ -241,11 +241,14 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
   return (
     <div className="screen">
       <header className="bar">
-        <button type="button" className="place" aria-label={`${title}. Change place`} onClick={() => onPlaces(true)}>
-          <Icon name="locate" />
-          <span><strong>{title}</strong><small>{locating ? 'Finding you' : index.name}{savedAt !== '' && (onScreen.every(clocks) ? `, last update ${savedAt}` : `, updated ${ago(now - updated)}`)}</small></span>
-          <Icon name="down" size={18} />
-        </button>
+        <div className="place-row">
+          <button type="button" className="place" aria-label={`${title}. Change place`} onClick={() => onPlaces(true)}>
+            <Icon name="locate" />
+            <span><strong>{title}</strong><small>{locating ? 'Finding you' : index.name}{savedAt !== '' && (onScreen.every(clocks) ? `, last update ${savedAt}` : `, updated ${ago(now - updated)}`)}</small></span>
+            <Icon name="down" size={18} />
+          </button>
+          <InstallButton compact />
+        </div>
         <div className="chips" role="group" aria-label="Show">
           {['All', 'Pinned', ...Object.values(index.agencies)].map((name) => <button type="button" key={name} aria-pressed={filter === name} onClick={() => setFilter(name)}>{name}</button>)}
         </div>
@@ -266,7 +269,6 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
             <button type="button" className="link-button" onClick={() => onPlaces(true)}>Pick a place instead</button>
           </div>
         )}
-        <InstallCard />
         {isPinned && account.notice !== null && <p className="notice" role="status">{account.notice}</p>}
         {isPinned
           ? (pinned.length > 0 ? <PinnedList pinned={pinned} agencies={index.agencies} now={now} timezone={index.timezone} clocks={clocks} onOpen={(id) => open(id, savedLegs.get(id)?.direction ?? ways[id] ?? 0, false, true)} /> : <Empty title="No pinned lines yet" text="Open a route and tap the pin to save its stop and direction here." />)
