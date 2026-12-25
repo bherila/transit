@@ -32,3 +32,12 @@ it('labels only the intended agency', () => {
   expect(['PH', 'KBUS', 'LOWL'].map((code) => lineLabel(line(code, 'SF')))).toEqual(['Powell-Hyde', 'K Bus', 'L Owl']);
   expect(lineLabel(line('PH'))).toBe('PH');
 });
+
+it('keeps unknown delays when both calendars have vehicles', () => {
+  const running = { trips: 1, late: 0, worst: 0 };
+  const combined = lineStatus({
+    'CT:Local Weekday': { running, alerts: [] },
+    'CT:Local Weekend': { running: { ...running, unknown: true }, alerts: [] },
+  }, 'CT:Local Weekday');
+  expect(combined?.running).toMatchObject({ trips: 2, unknown: true });
+});

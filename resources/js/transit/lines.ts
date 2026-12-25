@@ -49,6 +49,7 @@ export function lineStatus(lines: Record<string, LineStatus> | undefined, id: st
   const alerts = [...new Map([...a.alerts, ...b.alerts].map((alert) => [JSON.stringify(alert), alert])).values()];
 
   return { alerts, running: a.running && b.running ? {
+    unknown: a.running.unknown === true || b.running.unknown === true,
     trips: a.running.trips + b.running.trips, late: a.running.late + b.running.late, worst: Math.max(a.running.worst, b.running.worst),
   } : a.running ?? b.running };
 }
