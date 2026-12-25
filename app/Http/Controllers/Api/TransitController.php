@@ -63,6 +63,26 @@ final class TransitController extends Controller
         )]);
     }
 
+    /** A monitor must never call answer(): doing so keeps every feed at full speed. */
+    public function health(string $region): JsonResponse
+    {
+        $now = now()->getTimestamp();
+        $unhealthy = [];
+        foreach ($this->region($region)->agencies as $agency) {
+            $updated = $this->live->updated($agency->key);
+            // Allow an idle poll plus five minutes of upstream lag and scheduler jitter.
+            // Check the producer's timestamp even when the feed has no trips overnight.
+            if ($updated === null || $updated < $now - Activity::IDLE_REFRESH_SECONDS - 300 || $updated > $now + 300) {
+                $unhealthy[] = $agency->key;
+            }
+        }
+
+        $ok = $unhealthy === [];
+
+        return response()->json(['ok' => $ok, 'unhealthy' => $unhealthy], $ok ? 200 : 503)
+            ->header('Cache-Control', 'no-store');
+    }
+
     /** One vehicle's remaining stops. */
     public function trip(string $region, string $agency, string $trip): JsonResponse
     {

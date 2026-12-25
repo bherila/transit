@@ -18,6 +18,7 @@ Route::middleware('throttle:transit')->group(function (): void {
         Route::get('index', 'index');
         Route::get('live', 'live');
         Route::get('rail', 'rail');
+        Route::get('health', 'health');
         Route::get('status', 'status');
         Route::get('trips/{agency}/{trip}', 'trip')->where('trip', '[^/]{1,96}');
     });
