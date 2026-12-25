@@ -74,13 +74,18 @@ final readonly class FeedRefresher
                 continue;
             }
 
-            $trips[$update['trip']] = ['trip' => $update['trip'], ...$trip, 'stops' => $calls];
+            // A feed may list only part of a trip, so the timetable says whether this is where it ends.
+            $lastStop = $trip['last_stop'];
+            unset($trip['last_stop']);
+            $ends = $lastStop === null || $calls[count($calls) - 1][0] === $lastStop;
+
+            $trips[$update['trip']] = ['trip' => $update['trip'], ...$trip, 'stops' => $calls, 'ends' => $ends];
             if (isset($rail[$trip['line']])) {
                 $railTrips[] = $trips[$update['trip']];
             }
 
-            // The last stop is where it ends, so nobody waits there for it.
-            foreach (array_slice($calls, 0, -1) as [$stop, $time]) {
+            // Nobody waits for it where it ends.
+            foreach ($ends ? array_slice($calls, 0, -1) : $calls as [$stop, $time]) {
                 $stops[$stop][] = [$trip['line'], $trip['direction'], $trip['headsign'], $time, $update['trip']];
             }
 
@@ -107,15 +112,15 @@ final readonly class FeedRefresher
 
     /**
      * @param  list<string>  $ids
-     * @return array<string, array{line: string, direction: int, headsign: string}>
+     * @return array<string, array{line: string, direction: int, headsign: string, last_stop: string|null}>
      */
     private function trips(Agency $agency, array $ids): array
     {
         $trips = [];
         foreach (array_chunk(array_values(array_unique($ids)), 500) as $chunk) {
-            $rows = DB::table('transit_trips')->where('agency', $agency->key)->whereIn('trip', $chunk)->get(['trip', 'line', 'direction', 'headsign']);
+            $rows = DB::table('transit_trips')->where('agency', $agency->key)->whereIn('trip', $chunk)->get(['trip', 'line', 'direction', 'headsign', 'last_stop']);
             foreach ($rows as $row) {
-                $trips[$row->trip] = ['line' => $row->line, 'direction' => (int) $row->direction, 'headsign' => $row->headsign];
+                $trips[$row->trip] = ['line' => $row->line, 'direction' => (int) $row->direction, 'headsign' => $row->headsign, 'last_stop' => $row->last_stop];
             }
         }
 

@@ -27,7 +27,7 @@ export interface RegionIndex {
 }
 
 export type Arrival = [line: string, direction: Direction, headsign: string, time: number, trip: string];
-export type TripRow = [trip: string, line: string, direction: Direction, headsign: string, stops: [stop: string, time: number][]];
+export type TripRow = [trip: string, line: string, direction: Direction, headsign: string, stops: [stop: string, time: number][], ends?: boolean];
 
 export interface Answer {
   now: number;
@@ -35,6 +35,8 @@ export interface Answer {
   next: number;
   /** When each agency made its data, or null when there is nothing recent. */
   updated: Record<string, number | null>;
+  /** How many seconds old each agency's data can get before it may no longer be right. */
+  stale?: Record<string, number>;
 }
 
 export interface LiveAnswer extends Answer {

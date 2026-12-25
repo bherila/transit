@@ -14,7 +14,12 @@ export interface AccountState {
   user: Account['user'];
   signInUrl: string | null;
   csrf: string;
+  /** Why a pin was not kept, until the next one that is. */
+  notice: string | null;
 }
+
+/** As many in a region as an account can hold (App\Http\Requests\SavePinsRequest). */
+export const MOST_PINS = 50;
 
 /** What has been sent to whose account. `changed` means this device has pins the account lacks. */
 interface Synced {
@@ -39,7 +44,9 @@ const union = (a: Pins, b: Pins): Pins => Object.fromEntries([...new Set([...Obj
 
 /** Pins live on the device and work signed out. Signed in, they also follow the account. */
 export class PinStore {
-  private state: AccountState = { pins: load<Pins>('pins') ?? {}, user: null, signInUrl: null, csrf: '' };
+  private state: AccountState = { pins: load<Pins>('pins') ?? {}, user: null, signInUrl: null, csrf: '', notice: null };
+  /** Also in memory: storage can be blocked, and every sync would then look like the first. */
+  private synced: Synced = load<Synced>('pins-synced') ?? { user: null, changed: false };
   private listeners = new Set<() => void>();
   private syncing = false;
 
@@ -55,8 +62,15 @@ export class PinStore {
 
   toggle(region: string, line: string): void {
     const mine = this.state.pins[region] ?? [];
+    if (!mine.includes(line) && mine.length >= MOST_PINS) {
+      this.set({ notice: `You can pin up to ${MOST_PINS} lines. Unpin one to add this.` });
+
+      return;
+    }
+
+    this.set({ notice: null });
     this.keep({ ...this.state.pins, [region]: mine.includes(line) ? mine.filter((id) => id !== line) : [...mine, line] });
-    save('pins-synced', { ...this.synced(), changed: true });
+    this.record({ ...this.synced, changed: true });
     void this.sync();
   }
 
@@ -70,10 +84,13 @@ export class PinStore {
       this.set({ user: account.user, signInUrl: account.sign_in_url, csrf: account.csrf });
       if (account.user === null) return;
 
-      const { user, changed } = this.synced();
+      const { user, changed } = this.synced;
       if (user !== account.user.id) {
         // The first time here for this person: keep what both have.
-        this.keep(union(account.pins, this.state.pins));
+        const both = union(account.pins, this.state.pins);
+        const kept = Object.fromEntries(Object.entries(both).map(([region, lines]) => [region, lines.slice(0, MOST_PINS)]));
+        if (Object.values(both).some((lines) => lines.length > MOST_PINS)) this.set({ notice: `Your account and this device had more than ${MOST_PINS} pinned lines together, so some from this device were left out.` });
+        this.keep(kept);
       } else if (!changed) {
         this.keep(account.pins);
 
@@ -83,17 +100,18 @@ export class PinStore {
       const sent = this.state.pins;
       await this.send('PUT', '/account/pins', account.csrf, { pins: sent });
       // A pin tapped while that was on its way still has to go.
-      save('pins-synced', { user: account.user.id, changed: this.state.pins !== sent });
+      this.record({ user: account.user.id, changed: this.state.pins !== sent });
     } catch {
       // Still marked as changed, so the next sync sends them.
     } finally {
       this.syncing = false;
     }
-    if (this.state.user !== null && this.synced().user === this.state.user.id && this.synced().changed && navigator.onLine) setTimeout(() => void this.sync(), 5_000);
+    if (this.state.user !== null && this.synced.user === this.state.user.id && this.synced.changed && navigator.onLine) setTimeout(() => void this.sync(), 5_000);
   }
 
-  private synced(): Synced {
-    return load<Synced>('pins-synced') ?? { user: null, changed: false };
+  private record(synced: Synced): void {
+    this.synced = synced;
+    save('pins-synced', synced);
   }
 
   private keep(pins: Pins): void {

@@ -66,6 +66,8 @@ describe('the copy kept for tunnels', () => {
     ] });
     expect(arrivals['BA:p1']?.map((a) => a[4])).toEqual(['soon', 'late']);
     expect(arrivals['BA:end']).toBeUndefined();
+    // Only part of the trip was sent, so its last stop here is one to board at.
+    expect(railArrivals({ BA: [['part', 'Yellow', 0, 'Antioch', [['p1', NOW + 60]], false]] })['BA:p1']).toHaveLength(1);
   });
 
   it('lists each station once by name, and no bus stops', () => {

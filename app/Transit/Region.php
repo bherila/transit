@@ -54,6 +54,7 @@ final readonly class Region
                 feedSource: array_key_exists('feed_source', $agency) ? $agency['feed_source'] : ($agency['source'] ?? null),
                 refreshSeconds: $agency['refresh_seconds'],
                 lineSuffix: $agency['line_suffix'] ?? null,
+                lastStopNames: $agency['last_stop_names'] ?? null,
             );
         }
 

@@ -26,11 +26,14 @@ final class TimetableImportTest extends TestCase
 
     public function test_two_directions_published_as_two_routes_become_one_line(): void
     {
+        config(['transit.regions.bay-area.agencies.BA.last_stop_names' => ['24th St Mission' => '24th St']]);
         Fixtures::importAll();
 
         $line = DB::table('transit_lines')->where('agency', 'BA')->sole();
         $this->assertSame(['Yellow', 'Yellow Line', '000000'], [$line->code, $line->name, $line->text_color]);
-        $this->assertSame(['0' => 'Antioch', '1' => 'SFO'], (array) json_decode($line->headsigns));
+        $this->assertSame(['0' => '16th St Mission', '1' => '24th St'], (array) json_decode($line->headsigns), 'named after where each ends');
+        $this->assertDatabaseHas('transit_trips', ['trip' => 'y1', 'last_stop' => '902', 'headsign' => '16th St Mission']);
+        $this->assertDatabaseHas('transit_trips', ['trip' => 'j1', 'last_stop' => 's2', 'headsign' => 'Balboa Park']);
         $this->assertDatabaseHas('transit_stops', ['agency' => 'BA', 'stop' => '901', 'feed_stop' => 'M20-1']);
     }
 
