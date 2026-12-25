@@ -45,6 +45,7 @@ void test('nearby, switch direction, pin, reopen offline and refresh when online
   await button('Pinned').click();
   await page.getByRole('listitem').getByText('7', { exact: true }).waitFor();
 
+  await button(/To Lake from Library.*12 min/).waitFor();
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await context.setOffline(true);
   const shell = await page.reload();
@@ -55,6 +56,9 @@ void test('nearby, switch direction, pin, reopen offline and refresh when online
   await button(/To Lake.*Library.*\d+:\d\d/).waitFor();
   await button('Pinned').click();
   await page.getByRole('listitem').getByText('7', { exact: true }).waitFor();
+  await button(/To Lake from Library.*\d+:\d\d/).click();
+  await page.getByText(/Pinned here toward Lake/).waitFor();
+  await button('Back').click();
   await button('All').click();
 
   state.minutes = 24;

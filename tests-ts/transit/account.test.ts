@@ -166,7 +166,9 @@ it('retries the first failed upload against the latest revision', async () => {
       return send(method, ...args);
     });
     await store.sync();
+    expect(store.get().pending).toBe(true);
     await jest.advanceTimersByTimeAsync(5000);
+    expect(store.get().pending).toBe(false);
     expect(revisions).toEqual(['1:0', '1:1']);
     expect(state.pins).toEqual({ bay: ['SF:2', 'SF:J'] });
   } finally {

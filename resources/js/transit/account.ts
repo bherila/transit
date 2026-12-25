@@ -22,6 +22,7 @@ export interface Account extends SavedLines {
 }
 
 export interface AccountState extends SavedLines {
+  pending: boolean;
   user: Account['user'];
   signInUrl: string | null;
   csrf: string;
@@ -95,7 +96,7 @@ function apply(saved: SavedLines, edits: Edit[]): SavedLines {
 export class PinStore {
   private state: AccountState = {
     ...normalized(load<Pins>('pins') ?? {}, load<Targets>('pin-targets') ?? {}),
-    user: null, signInUrl: null, csrf: '', notice: null,
+    user: null, signInUrl: null, csrf: '', notice: null, pending: false,
   };
   private readonly synced = load<Synced>('pins-synced');
   private owner = this.synced?.user ?? null;
@@ -193,6 +194,7 @@ export class PinStore {
   }
 
   private record(): void {
+    this.set({ pending: this.edits.length > 0 });
     save('pins-synced', { user: this.owner, changed: this.edits.length > 0, edits: this.edits });
   }
 
