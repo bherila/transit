@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Tests\Support\TransitFixtures as Fixtures;
 use Tests\TestCase;
+use UnexpectedValueException;
 
 final class LiveTimesTest extends TestCase
 {
@@ -120,12 +121,47 @@ final class LiveTimesTest extends TestCase
         for ($n = 0; $n < 4; $n++) {
             $store->put('SF', self::NOW + $n, ['s1' => [['J', 0, 'Balboa Park', self::NOW + $n, 'j1']]], [], [], []);
             $versions[] = Cache::get('transit:live:SF')['version'];
-            usleep(2000);
         }
 
         $kept = array_map(fn (string $version): bool => Cache::has("transit:live:SF:$version:stop:s1"), $versions);
         $this->assertSame([false, false, true, true], $kept);
         $this->assertSame(self::NOW + 3, $store->arrivals('SF', ['s1'])['s1'][0][3]);
+    }
+
+    public function test_a_refresh_does_not_change_the_age_of_a_response_being_read(): void
+    {
+        $store = new LiveStore;
+        $store->put('SF', self::NOW, ['s1' => [['J', 0, 'Park', self::NOW + 300, 'j1']]], [], [], []);
+        $snapshot = $store->snapshot(Fixtures::region());
+        $store->put('SF', self::NOW + 1, [], [], [], []);
+        $store->put('BA', self::NOW + 1, [], [], [], []);
+
+        $this->assertSame('j1', $snapshot->arrivals('SF', ['s1'])['s1'][0][4]);
+        $this->assertSame(self::NOW, $snapshot->updated('SF'));
+        $this->assertNull($snapshot->updated('BA'));
+        $this->assertSame(self::NOW + 1, $store->updated('SF'));
+    }
+
+    public function test_an_older_update_and_an_empty_response_preserve_the_last_good_times(): void
+    {
+        $store = new LiveStore;
+        $store->put('SF', self::NOW, ['s1' => [['J', 0, 'Park', self::NOW + 600, 'j1']]], [], [], []);
+        try {
+            $store->put('SF', self::NOW - 10, [], [], [], []);
+            $this->fail('Accepted an older snapshot.');
+        } catch (UnexpectedValueException $error) {
+            $this->assertStringContainsString('older', $error->getMessage());
+        }
+        $this->assertSame(self::NOW, $store->updated('SF'));
+
+        Http::fake(['*' => Http::response('', 200)]);
+        Artisan::call('transit:refresh');
+        $this->assertSame(self::NOW, $store->updated('SF'));
+        $this->assertSame('j1', $store->arrivals('SF', ['s1'])['s1'][0][4]);
+
+        // An empty service with a valid, current header is authoritative.
+        $store->put('SF', self::NOW + 1, [], [], [], []);
+        $this->assertSame([], $store->arrivals('SF', ['s1'])['s1']);
     }
 
     public function test_an_outage_keeps_the_last_times_with_their_age(): void

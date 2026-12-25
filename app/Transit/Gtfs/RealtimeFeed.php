@@ -2,6 +2,8 @@
 
 namespace App\Transit\Gtfs;
 
+use UnexpectedValueException;
+
 /**
  * Decodes the parts of a GTFS-realtime FeedMessage this app uses: trip updates and alerts.
  * Field numbers are from gtfs-realtime.proto.
@@ -45,6 +47,10 @@ final readonly class RealtimeFeed
             } else {
                 $feed->skip();
             }
+        }
+
+        if ($timestamp <= 0) {
+            throw new UnexpectedValueException('The feed has no usable timestamp.');
         }
 
         return new self($timestamp, $trips, $alerts);

@@ -39,27 +39,29 @@ final class TransitController extends Controller
     public function live(LiveTimesRequest $request, string $region): JsonResponse
     {
         $region = $this->region($region);
+        $snapshot = $this->live->snapshot($region);
         $stops = [];
         foreach ($request->byAgency() as $agency => $ids) {
             if (isset($region->agencies[$agency])) {
-                foreach ($this->live->arrivals($agency, $ids) as $stop => $arrivals) {
+                foreach ($snapshot->arrivals($agency, $ids) as $stop => $arrivals) {
                     $stops["$agency:$stop"] = $arrivals;
                 }
             }
         }
 
-        return $this->answer($region, ['stops' => (object) $stops]);
+        return $this->answer($region, $snapshot, ['stops' => (object) $stops]);
     }
 
     /** Every train, tram and cable car, with its remaining stops: the copy kept for offline use. */
     public function rail(string $region): JsonResponse
     {
         $region = $this->region($region);
+        $snapshot = $this->live->snapshot($region);
 
         // `ends` is missing from what an earlier release cached, until the next refresh.
-        return $this->answer($region, ['trips' => (object) array_map(
+        return $this->answer($region, $snapshot, ['trips' => (object) array_map(
             fn (array $trips): array => array_map(fn (array $t): array => [$t['trip'], $t['line'], $t['direction'], $t['headsign'], $t['stops'], $t['ends'] ?? true], $trips),
-            array_filter(array_map(fn ($agency): array => $this->live->rail($agency->key), $region->agencies)),
+            array_filter(array_map(fn ($agency): array => $snapshot->rail($agency->key), $region->agencies)),
         )]);
     }
 
@@ -87,17 +89,19 @@ final class TransitController extends Controller
     public function trip(string $region, string $agency, string $trip): JsonResponse
     {
         $region = $this->region($region);
+        $snapshot = $this->live->snapshot($region);
         abort_unless(isset($region->agencies[$agency]), 404);
-        $found = $this->live->trip($agency, $trip);
+        $found = $snapshot->trip($agency, $trip);
         abort_if($found === null, 404);
 
-        return $this->answer($region, ['trip' => $found]);
+        return $this->answer($region, $snapshot, ['trip' => $found]);
     }
 
     /** How the lines asked for are running, wherever the person is. */
     public function status(LiveTimesRequest $request, string $region): JsonResponse
     {
         $region = $this->region($region);
+        $snapshot = $this->live->snapshot($region);
         $alerts = ServiceAlerts::active($region);
         $lines = [];
 
@@ -106,7 +110,7 @@ final class TransitController extends Controller
                 continue;
             }
 
-            $running = $this->live->status($agency);
+            $running = $snapshot->status($agency);
             foreach ($codes as $code) {
                 $lines["$agency:$code"] = [
                     'running' => $running[$code] ?? null,
@@ -119,7 +123,7 @@ final class TransitController extends Controller
             }
         }
 
-        return $this->answer($region, ['lines' => (object) $lines]);
+        return $this->answer($region, $snapshot, ['lines' => (object) $lines]);
     }
 
     private function region(string $key): Region
@@ -128,7 +132,7 @@ final class TransitController extends Controller
     }
 
     /** @param  array<string, mixed>  $data */
-    private function answer(Region $region, array $data): JsonResponse
+    private function answer(Region $region, LiveStore $snapshot, array $data): JsonResponse
     {
         Activity::seen();
 
@@ -136,7 +140,7 @@ final class TransitController extends Controller
             'now' => now()->getTimestamp(),
             // Phones ask again just after the server has something new.
             'next' => min([PHP_INT_MAX, ...array_values(array_map(FeedRefresher::next(...), $region->agencies))]),
-            'updated' => array_map(fn (Agency $agency): ?int => $this->live->updated($agency->key), $region->agencies),
+            'updated' => array_map(fn (Agency $agency): ?int => $snapshot->updated($agency->key), $region->agencies),
             'stale' => array_map(fn (Agency $agency): int => $agency->staleSeconds(), $region->agencies),
             ...$data,
         ])->header('Cache-Control', 'no-store');
