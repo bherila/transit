@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Cache;
  * the current one, and the one a reader may still be part way through.
  *
  * @phpstan-type Arrival array{string, int, string, int, string}
- * @phpstan-type Trip array{trip: string, line: string, direction: int, headsign: string, stops: list<array{string, int}>}
+ * @phpstan-type Trip array{trip: string, line: string, direction: int, headsign: string, stops: list<array{string, int}>, ends?: bool}
  * @phpstan-type LineStatus array{trips: int, late: int, worst: int}
  */
 final class LiveStore

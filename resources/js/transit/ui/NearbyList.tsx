@@ -9,8 +9,8 @@ interface NearbyListProps {
   agencies: Record<string, string>;
   now: number;
   timezone: string;
-  /** Show clock times: a countdown from old data promises more than it knows. */
-  clocks: boolean;
+  /** Whether to show an agency's clock times: a countdown from old data promises more than it knows. */
+  clocks: (agency: string) => boolean;
   onOpen: (line: string, direction: 0 | 1) => void;
 }
 
@@ -23,7 +23,7 @@ export function NearbyList({ lines, agencies, now, timezone, clocks, onOpen }: N
           <li key={id} className="card">
             <span className="card-line"><Badge line={line} /><small>{agencies[line.agency]}</small></span>
             <span className="card-legs">
-              {legs.map((leg) => <LegRow key={leg.direction} leg={leg} now={now} timezone={timezone} clocks={clocks} onOpen={() => onOpen(id, leg.direction)} />)}
+              {legs.map((leg) => <LegRow key={leg.direction} leg={leg} now={now} timezone={timezone} clocks={clocks(line.agency)} onOpen={() => onOpen(id, leg.direction)} />)}
             </span>
           </li>
         ))}

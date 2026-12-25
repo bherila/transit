@@ -23,6 +23,8 @@ interface LineScreenProps {
   pinned: boolean;
   now: number;
   clocks: boolean;
+  /** Why the line could not be pinned, if it was not. */
+  notice: string | null;
   online: boolean;
   onDirection: (direction: Direction) => void;
   onPin: () => void;
@@ -32,7 +34,7 @@ interface LineScreenProps {
 const SHOWN = 6;
 const ONWARD = 6;
 
-export function LineScreen({ index, line, legs, direction, closest, railTrips, summary, pinned, now, clocks, online, onDirection, onPin, onBack }: LineScreenProps) {
+export function LineScreen({ index, line, legs, direction, closest, railTrips, summary, pinned, now, clocks, notice, online, onDirection, onPin, onBack }: LineScreenProps) {
   const leg = legs[direction];
   const stop = leg ?? closest[direction];
   const times = leg?.times.slice(0, SHOWN) ?? [];
@@ -54,6 +56,7 @@ export function LineScreen({ index, line, legs, direction, closest, railTrips, s
         <button type="button" className="square" aria-label="Pin this line" aria-pressed={pinned} onClick={onPin}><Icon name="pin" size={26} filled={pinned} /></button>
       </header>
       <main className="scroll line-body">
+        {notice !== null && <p className="notice" role="status">{notice}</p>}
         <div role="group" aria-label="Direction" className="ways">
           {([0, 1] as const).filter((way) => line.headsigns[way] !== undefined).map((way) => (
             <button type="button" key={way} aria-pressed={way === direction} onClick={() => onDirection(way)}>To {legs[way]?.headsign ?? line.headsigns[way]}</button>
@@ -78,7 +81,7 @@ export function LineScreen({ index, line, legs, direction, closest, railTrips, s
                   <Countdown time={time} now={now} timezone={index.timezone} clocks={clocks} />
                   <span className="arrival-where">
                     {away > 0 && <strong>{away === 1 ? '1 stop away' : `${away} stops away`}</strong>}
-                    {away > 0 && next !== undefined && <small>Heading to {name(next[0])}</small>}
+                    {away > 0 && next !== undefined && <small>Its next stop is {name(next[0])}</small>}
                     {away === 0 && <strong>This is its next stop</strong>}
                   </span>
                   {!clocks && <span className="arrival-clock">{clock(time, index.timezone, false)}</span>}

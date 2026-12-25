@@ -56,8 +56,9 @@ final class TransitController extends Controller
     {
         $region = $this->region($region);
 
+        // `ends` is missing from what an earlier release cached, until the next refresh.
         return $this->answer($region, ['trips' => (object) array_map(
-            fn (array $trips): array => array_map(fn (array $t): array => [$t['trip'], $t['line'], $t['direction'], $t['headsign'], $t['stops']], $trips),
+            fn (array $trips): array => array_map(fn (array $t): array => [$t['trip'], $t['line'], $t['direction'], $t['headsign'], $t['stops'], $t['ends'] ?? true], $trips),
             array_filter(array_map(fn ($agency): array => $this->live->rail($agency->key), $region->agencies)),
         )]);
     }
@@ -116,6 +117,7 @@ final class TransitController extends Controller
             // Phones ask again just after the server has something new.
             'next' => min([PHP_INT_MAX, ...array_values(array_map(FeedRefresher::next(...), $region->agencies))]),
             'updated' => array_map(fn (Agency $agency): ?int => $this->live->updated($agency->key), $region->agencies),
+            'stale' => array_map(fn (Agency $agency): int => $agency->staleSeconds(), $region->agencies),
             ...$data,
         ])->header('Cache-Control', 'no-store');
     }

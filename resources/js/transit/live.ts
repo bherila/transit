@@ -9,6 +9,7 @@ export interface LiveState {
   rail: RailAnswer | null;
   status: StatusAnswer | null;
   updated: Answer['updated'];
+  stale: Record<string, number>;
   /** False once a refresh gets no answer, until one does. */
   online: boolean;
   /** Seconds to add to this device's clock to get the server's. */
@@ -56,6 +57,7 @@ export class LiveTimes {
       arrivals: { ...railArrivals(rail?.trips ?? {}), ...live?.stops },
       status: load<StatusAnswer>(`status:${region}`),
       updated: rail?.updated ?? live?.updated ?? {},
+      stale: rail?.stale ?? {},
       online: true,
       skew: 0,
     };
@@ -123,6 +125,7 @@ export class LiveTimes {
         arrivals: { ...railArrivals(rail.trips), ...live?.stops },
         status: status ?? this.state.status,
         updated: rail.updated,
+        stale: rail.stale ?? {},
         online: true,
         skew: rail.now - Date.now() / 1000,
       });

@@ -48,9 +48,18 @@ final class LiveTimesTest extends TestCase
             ->assertOk()
             ->assertJsonPath('now', self::NOW)
             ->assertJsonPath('updated.SF', self::NOW - 20)
+            ->assertJsonPath('stale', ['SF' => 300, 'BA' => 300, 'CT' => 720])
             ->assertJsonPath('stops.SF:s1', [['J', 0, 'Balboa Park', self::NOW + 240, 'j1']])
             ->assertJsonPath('stops.SF:s3', [['14', 1, 'Ferry, Plaza', self::NOW + 60, 'b1']])
             ->assertJsonPath('stops.SF:nowhere', []);
+    }
+
+    public function test_a_feed_with_part_of_a_trip_keeps_the_last_stop_it_lists(): void
+    {
+        $this->feeds(muni: [Fixtures::tripUpdate('j1', [['s1', self::NOW + 240]])]);
+
+        $this->getJson('/api/regions/bay-area/live?stops=SF:s1')->assertJsonPath('stops.SF:s1.0.4', 'j1');
+        $this->getJson('/api/regions/bay-area/rail')->assertJsonPath('trips.SF.0.5', false);
     }
 
     public function test_bart_platform_ids_are_linked_to_the_timetable(): void
@@ -58,7 +67,7 @@ final class LiveTimesTest extends TestCase
         $this->feeds(bart: [Fixtures::tripUpdate('y1', [['M20-1', self::NOW + 120], ['M10-1', self::NOW + 240]])]);
 
         $this->getJson('/api/regions/bay-area/live?stops=BA:901')
-            ->assertJsonPath('stops.BA:901', [['Yellow', 0, 'Antioch', self::NOW + 120, 'y1']]);
+            ->assertJsonPath('stops.BA:901', [['Yellow', 0, '16th St Mission', self::NOW + 120, 'y1']]);
     }
 
     public function test_the_offline_copy_has_trains_but_not_buses(): void
@@ -72,7 +81,7 @@ final class LiveTimesTest extends TestCase
         );
 
         $this->getJson('/api/regions/bay-area/rail')
-            ->assertJsonPath('trips.SF', [['j1', 'J', 0, 'Balboa Park', [['s1', self::NOW + 240], ['s2', self::NOW + 500]]]])
+            ->assertJsonPath('trips.SF', [['j1', 'J', 0, 'Balboa Park', [['s1', self::NOW + 240], ['s2', self::NOW + 500]], true]])
             ->assertJsonPath('trips.BA.0.0', 'y1');
         $this->getJson('/api/regions/bay-area/trips/SF/b1')->assertJsonPath('trip.stops.1', ['s1', self::NOW + 600]);
         $this->getJson('/api/regions/bay-area/trips/SF/gone')->assertNotFound();

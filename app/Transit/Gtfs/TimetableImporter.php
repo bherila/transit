@@ -53,15 +53,19 @@ final class TimetableImporter
             $direction = (int) ($row['direction_id'] ?? 0) === 1 ? 1 : 0;
             $headsign = $this->title(trim($row['trip_headsign'] ?? '')) ?: $lines[$line]['name'];
             $directions[$row['trip_id']] = [$line, $direction];
-            $headsigns[$line][$direction][$headsign] = ($headsigns[$line][$direction][$headsign] ?? 0) + 1;
-            $trips[] = ['agency' => $agency->key, 'trip' => $row['trip_id'], 'line' => $line, 'direction' => $direction, 'headsign' => $headsign];
+            $trips[] = ['agency' => $agency->key, 'trip' => $row['trip_id'], 'line' => $line, 'direction' => $direction, 'headsign' => $headsign, 'last_stop' => null];
         }
 
         $served = [];
-        foreach ($this->rows($zip, 'stop_times.txt', ['trip_id', 'stop_id']) as $row) {
+        $last = [];
+        foreach ($this->rows($zip, 'stop_times.txt', ['trip_id', 'stop_id', 'stop_sequence']) as $row) {
             $trip = $directions[$row['trip_id']] ?? null;
             if ($trip !== null) {
                 $served[$row['stop_id']][$trip[0]][$trip[1]] = true;
+                $sequence = (int) ($row['stop_sequence'] ?? 0);
+                if ($sequence >= ($last[$row['trip_id']][0] ?? 0)) {
+                    $last[$row['trip_id']] = [$sequence, $row['stop_id']];
+                }
             }
         }
 
@@ -88,6 +92,17 @@ final class TimetableImporter
                 }
             }
         }
+
+        $names = array_column($stops, 'name', 'stop');
+        foreach ($trips as &$trip) {
+            $trip['last_stop'] = $last[$trip['trip']][1] ?? null;
+            $name = $names[$trip['last_stop'] ?? ''] ?? null;
+            if ($agency->lastStopNames !== null && $name !== null) {
+                $trip['headsign'] = $agency->lastStopNames[$name] ?? $name;
+            }
+            $headsigns[$trip['line']][$trip['direction']][$trip['headsign']] = ($headsigns[$trip['line']][$trip['direction']][$trip['headsign']] ?? 0) + 1;
+        }
+        unset($trip);
 
         $lines = array_values(array_filter($lines, fn (array $line): bool => isset($headsigns[$line['code']])));
         foreach ($lines as &$line) {

@@ -58,6 +58,12 @@ return [
                     'refresh_seconds' => 60,
                     // Yellow-N and Yellow-S are the two directions of one line.
                     'line_suffix' => '/-[NS]$/',
+                    // Trains to Antioch are published as "SFO / SF / Antioch", so they are named
+                    // after their last stop. These are the ones people know by a shorter name.
+                    'last_stop_names' => [
+                        'San Francisco International Airport' => 'SFO Airport',
+                        'Millbrae (Caltrain Transfer Platform)' => 'Millbrae',
+                    ],
                 ],
                 'CT' => [
                     'name' => 'Caltrain',

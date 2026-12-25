@@ -125,9 +125,9 @@ export function railArrivals(trips: Record<string, TripRow[]>): Arrivals {
   const arrivals: Arrivals = {};
 
   for (const [agency, rows] of Object.entries(trips)) {
-    for (const [trip, line, direction, headsign, stops] of rows) {
-      // Nobody boards at the last stop.
-      for (const [stop, time] of stops.slice(0, -1)) {
+    for (const [trip, line, direction, headsign, stops, ends = true] of rows) {
+      // Nobody boards where it ends. When the feed has only part of the trip, the last one listed is not that.
+      for (const [stop, time] of ends ? stops.slice(0, -1) : stops) {
         (arrivals[`${agency}:${stop}`] ??= []).push([line, direction, headsign, time, trip]);
       }
     }

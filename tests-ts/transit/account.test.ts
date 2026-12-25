@@ -1,5 +1,5 @@
 import type { Account, Pins } from '@/transit/account';
-import { PinStore } from '@/transit/account';
+import { MOST_PINS, PinStore } from '@/transit/account';
 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -55,5 +55,38 @@ describe('pins', () => {
     state.up = true;
     await new PinStore(send).sync();
     expect(state.pins).toEqual({ bay: [] });
+  });
+
+  it('can be removed when signed in even if this browser keeps nothing', async () => {
+    const blocked = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    const { state, send } = server({ bay: ['SF:14', 'SF:J'] });
+    const store = new PinStore(send);
+    await store.sync();
+    store.toggle('bay', 'SF:J');
+    await settle();
+    await store.sync();
+    blocked.mockRestore();
+    expect(state.pins).toEqual({ bay: ['SF:14'] });
+    expect(store.get().pins).toEqual({ bay: ['SF:14'] });
+  });
+
+  it('stop at the most an account can hold, and say so', async () => {
+    const lines = (from: number): string[] => Array.from({ length: 30 }, (_, n) => `SF:${from + n}`);
+    const { state, send } = server({ bay: lines(0) });
+    localStorage.setItem('nearby:1:pins', JSON.stringify({ bay: lines(100) }));
+    const store = new PinStore(send);
+    await store.sync();
+    expect(state.pins['bay']).toHaveLength(MOST_PINS);
+    expect(state.pins['bay']?.slice(0, 30)).toEqual(lines(0));
+    expect(store.get().notice).toContain('left out');
+
+    store.toggle('bay', 'SF:one-more');
+    expect(store.get().pins['bay']).toHaveLength(MOST_PINS);
+    expect(store.get().notice).toContain('Unpin one');
+    store.toggle('bay', 'SF:0');
+    expect(store.get().notice).toBeNull();
+    await settle();
   });
 });
