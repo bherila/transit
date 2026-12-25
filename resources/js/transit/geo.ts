@@ -17,9 +17,12 @@ export function meters(a: Position, b: Position): number {
 export const walkMinutes = (distance: number): number => Math.round((distance * DETOUR) / WALK_METERS_PER_MINUTE);
 
 export function distanceText(distance: number): string {
-  const feet = Math.round(distance * 3.28084);
+  // To the nearest 10 ft, or 50 ft further out: no phone knows better than that.
+  const exact = distance * 3.28084;
+  const step = exact < 100 ? 10 : 50;
+  const feet = Math.round(exact / step) * step;
 
-  return feet < 1000 ? `${feet} ft` : `${(feet / 5280).toFixed(1)} mi`;
+  return feet < 1000 ? `${feet}\u00A0ft` : `${(exact / 5280).toFixed(1)}\u00A0mi`;
 }
 
 export function regionAt(regions: Region[], at: Position): Region | null {

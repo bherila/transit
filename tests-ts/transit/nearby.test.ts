@@ -1,5 +1,6 @@
 import { distanceText, meters, regionAt, walkMinutes } from '@/transit/geo';
-import { byWalk, closestStops, nearbyLines, railArrivals, stations, stopsToAsk } from '@/transit/nearby';
+import type { NearbyLine } from '@/transit/nearby';
+import { byWalk, closestStops, legToShow, nearbyLines, railArrivals, stations, stopsToAsk, worthListing } from '@/transit/nearby';
 
 import { arrival, at, index, NOW } from './fixtures';
 
@@ -9,8 +10,8 @@ describe('distance', () => {
   it('matches a known distance and reads the way people say it', () => {
     // 24th St Mission to 16th St Mission BART: 1.43 km.
     expect(meters({ lat: 37.7523, lon: -122.4184 }, { lat: 37.7651, lon: -122.4197 })).toBeCloseTo(1428, -1);
-    expect(distanceText(25)).toBe('82 ft');
-    expect(distanceText(805)).toBe('0.5 mi');
+    expect(distanceText(25)).toBe('80\u00A0ft');
+    expect(distanceText(805)).toBe('0.5\u00A0mi');
     expect(walkMinutes(805)).toBe(13);
   });
 
@@ -35,7 +36,7 @@ describe('nearby lines', () => {
   });
 
   it('leads with the first one you can walk to', () => {
-    const [tram] = near({ 'SF:tram': [arrival('J', 0, 3), arrival('J', 0, 11), arrival('J', 0, 25)] });
+    const tram = near({ 'SF:tram': [arrival('J', 0, 3), arrival('J', 0, 11), arrival('J', 0, 25)] }).find(({ id }) => id === 'SF:J');
     expect(tram?.legs[0]).toMatchObject({ walk: 16, lead: 2 });
   });
 
@@ -43,11 +44,27 @@ describe('nearby lines', () => {
     const saved = { 'SF:near': [arrival('14', 0, 2), arrival('14', 0, 9)] };
     const later = nearbyLines(index, closestStops(index, at), saved, NOW + 300);
     expect(later[0]?.legs[0]?.times.map(({ trip }) => trip)).toEqual(['t9']);
-    expect(nearbyLines(index, closestStops(index, at), saved, NOW + 900)).toEqual([]);
+    expect(nearbyLines(index, closestStops(index, at), saved, NOW + 900)[0]?.legs[0]?.times).toEqual([]);
   });
 
-  it('leaves out a line whose next one is hours away', () => {
-    expect(near({ 'SF:near': [arrival('14', 0, 118)] })).toEqual([]);
+  it('keeps a line with nothing coming, at its closest stop, after the ones with something', () => {
+    const lines = near({ 'SF:next': [arrival('14', 1, 5)] });
+    expect(lines.map(({ id }) => id)).toEqual(['SF:14', 'SF:J', 'BA:Yellow']);
+    expect(lines[0]?.legs.find(({ direction }) => direction === 0)).toMatchObject({ stopName: 'Near', headsign: 'Out', times: [] });
+
+    // The tram is over half a mile away.
+    expect(lines.filter(worthListing).map(({ id }) => id)).toEqual(['SF:14']);
+
+    const [quiet, busy] = [lines[1], lines[2]].map((line) => ({ ...line, walk: 0 })) as [NearbyLine, NearbyLine];
+    const coming = { ...busy, legs: busy.legs.map((leg) => ({ ...leg, times: [{ time: NOW, trip: 't', headsign: 'Out' }] })) };
+    expect(byWalk([quiet, coming])[0]?.lines).toEqual([coming, quiet]);
+  });
+
+  it('shows one direction: the one chosen, else one with something coming, else the closer', () => {
+    const [bus] = near({ 'SF:next': [arrival('14', 1, 5)] });
+    expect(bus === undefined ? null : [legToShow(bus, undefined)?.direction, legToShow(bus, 0)?.direction]).toEqual([1, 0]);
+    const [quiet] = near({});
+    expect(quiet === undefined ? null : legToShow(quiet, undefined)?.stopName).toBe('Near');
   });
 
   it('groups by walking time without losing a line', () => {

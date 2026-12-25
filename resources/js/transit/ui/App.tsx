@@ -3,11 +3,13 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { PinStore } from '../account';
 import { ago, clock } from '../clock';
 import { isStale, newest, staleNotice } from '../fresh';
-import { regionAt } from '../geo';
+import { distanceText, regionAt } from '../geo';
+import { isAppleMobile } from '../install';
 import { fetchJson, LiveTimes } from '../live';
-import { useLocation } from '../location';
+import type { Fix } from '../location';
+import { isEarlier, useLocation } from '../location';
 import type { Station } from '../nearby';
-import { closestStops, lineId, nearbyLines, stations as stationsOf, stopsToAsk } from '../nearby';
+import { closestStops, lineId, nearbyLines, stations as stationsOf, stopsToAsk, worthListing } from '../nearby';
 import { load, save } from '../saved';
 import { summarize } from '../status';
 import type { Direction, Region } from '../types';
@@ -75,7 +77,7 @@ export function App() {
   const [place, setPlace] = useSaved<Station | null>('place', null);
   const [chosenRegion, setChosenRegion] = useSaved<string | null>('region', null);
   const [sheet, setSheet] = useState<'place' | 'region' | null>(null);
-  const { position, state: locationState } = useLocation(useDevice && place === null);
+  const { position, state: locationState, rough } = useLocation(useDevice && place === null);
 
   useEffect(() => {
     fetchJson('/api/regions').then((answer) => setRegions(answer as Regions), () => undefined);
@@ -109,7 +111,7 @@ export function App() {
 
   return (
     <>
-      <RegionApp key={region} region={region} device={detected?.key === region ? device : null} place={place} locationState={locationState} placesOpen={sheet === 'place'} regionNote={chosenRegion === null ? 'Detected from your location' : 'You chose this'}
+      <RegionApp key={region} region={region} device={detected?.key === region ? device : null} place={place} locationState={locationState} rough={rough} placesOpen={sheet === 'place'} regionNote={chosenRegion === null ? 'Detected from your location' : 'You chose this'}
         onPlaces={(open) => setSheet(open ? 'place' : null)} onRegions={() => setSheet('region')} onLocation={chooseLocation} onPlace={(next) => {
           setPlace(next);
           setSheet(null);
@@ -121,9 +123,10 @@ export function App() {
 
 interface RegionAppProps {
   region: string;
-  device: { lat: number; lon: number } | null;
+  device: Fix | null;
   place: Station | null;
   locationState: ReturnType<typeof useLocation>['state'];
+  rough: boolean;
   placesOpen: boolean;
   regionNote: string;
   onPlaces: (open: boolean) => void;
@@ -132,7 +135,7 @@ interface RegionAppProps {
   onPlace: (place: Station) => void;
 }
 
-function RegionApp({ region, device, place, locationState, placesOpen, regionNote, onPlaces, onRegions, onLocation, onPlace }: RegionAppProps) {
+function RegionApp({ region, device, place, locationState, rough, placesOpen, regionNote, onPlaces, onRegions, onLocation, onPlace }: RegionAppProps) {
   const [times] = useState(() => new LiveTimes(region));
   const live = useSyncExternalStore(times.subscribe, times.get);
   const { index } = live;
@@ -140,6 +143,8 @@ function RegionApp({ region, device, place, locationState, placesOpen, regionNot
   const pins = account.pins[region] ?? NO_PINS;
   const [filter, setFilter] = useState('All');
   const [openLine, direction, open] = useOpenLine();
+  const [ways, setWays] = useSaved<Record<string, Direction>>(`ways:${region}`, {});
+  const chooseWay = (line: string, way: Direction): void => setWays({ ...ways, [line]: way });
   const now = useNow(live.skew);
 
   useEffect(() => times.start(), [times]);
@@ -164,7 +169,7 @@ function RegionApp({ region, device, place, locationState, placesOpen, regionNot
 
   if (index === null) return <main className="full"><p>{live.online ? 'Getting the stops for your region.' : 'No connection. Nearby needs one the first time it opens, to get the stops for your region.'}</p></main>;
 
-  const lines = nearbyLines(index, closest, live.arrivals, now);
+  const lines = nearbyLines(index, closest, live.arrivals, now).filter(worthListing);
   const agency = Object.entries(index.agencies).find(([, name]) => name === filter)?.[0];
   const onScreen = agency === undefined ? Object.keys(index.agencies) : [agency];
   // Old times are shown as clock times: a countdown would promise more than we know.
@@ -194,20 +199,26 @@ function RegionApp({ region, device, place, locationState, placesOpen, regionNot
       <LineScreen index={index} line={opened} direction={direction} legs={Object.fromEntries(legs.map((leg) => [leg.direction, leg]))}
         closest={Object.fromEntries(mine.map(([key, choices]) => [key & 1, choices[0]]))} railTrips={railTrips} summary={summaryOf(openLine, opened.mode)}
         pinned={pins.includes(openLine)} now={now} clocks={clocks(opened.agency)} notice={account.notice} online={live.online} onBack={() => history.back()}
-        onDirection={(way) => open(openLine, way, true)} onPin={() => pinStore.toggle(region, openLine)} />
+        onDirection={(way) => {
+          chooseWay(openLine, way);
+          open(openLine, way, true);
+        }} onPin={() => pinStore.toggle(region, openLine)} />
     );
   }
 
   const shown = agency === undefined ? lines : lines.filter(({ line }) => line.agency === agency);
   const here = closest[0]?.[1][0]?.stopName ?? null;
   const isPinned = filter === 'Pinned';
+  const located = place === null && device !== null;
+  const title = place?.name ?? (here === null ? index.name : located ? `Near ${here}` : here);
+  const locating = located && locationState === 'finding' && isEarlier(device, now);
 
   return (
     <div className="screen">
       <header className="bar">
-        <button type="button" className="place" aria-label={`Near ${place?.name ?? here ?? index.name}. Change place`} onClick={() => onPlaces(true)}>
+        <button type="button" className="place" aria-label={`${title}. Change place`} onClick={() => onPlaces(true)}>
           <Icon name="locate" />
-          <span><strong>{place?.name ?? here ?? index.name}</strong><small>{index.name}{savedAt !== '' && (onScreen.every(clocks) ? `, last update ${savedAt}` : `, updated ${ago(now - updated)}`)}</small></span>
+          <span><strong>{title}</strong><small>{locating ? 'Finding you' : index.name}{savedAt !== '' && (onScreen.every(clocks) ? `, last update ${savedAt}` : `, updated ${ago(now - updated)}`)}</small></span>
           <Icon name="down" size={18} />
         </button>
         <div className="chips" role="group" aria-label="Show">
@@ -222,11 +233,14 @@ function RegionApp({ region, device, place, locationState, placesOpen, regionNot
             <Icon name="warning" /><span>{late.length === 1 ? `${late[0]?.line.code}: ${late[0]?.summary.head.toLowerCase()}` : `Delays on ${late.length} pinned lines: ${late.map(({ line }) => line.code).join(', ')}`}</span><Icon name="next" size={18} />
           </button>
         )}
+        {located && rough && (
+          <div className="rough" role="status"><p><strong>Your phone only knows roughly where you are</strong>Within about {distanceText(device.accuracy)}. {isAppleMobile() ? 'For closer results, open Settings, Privacy & Security, Location Services, Safari Websites, and turn on Precise Location.' : 'For closer results, allow precise location for your browser in your phone’s settings.'}</p><button type="button" className="link-button" onClick={() => onPlaces(true)}>Pick a place instead</button></div>
+        )}
         <InstallCard />
         {isPinned && account.notice !== null && <p className="notice" role="status">{account.notice}</p>}
         {isPinned
-          ? (pinned.length > 0 ? <PinnedList pinned={pinned} agencies={index.agencies} onOpen={(id) => open(id, 0)} /> : <Empty title="No pinned lines yet" text="Open a route and tap the pin to follow its status here." />)
-          : (shown.length > 0 ? <NearbyList lines={shown} agencies={index.agencies} now={now} timezone={index.timezone} clocks={clocks} onOpen={open} /> : <Empty title={`Nothing ${agency === undefined ? '' : `from ${filter} `}near here right now`} text={live.online ? 'Try another place, or pin a line to follow it from anywhere.' : 'Pick a station to see the train times saved on this phone.'} />)}
+          ? (pinned.length > 0 ? <PinnedList pinned={pinned} agencies={index.agencies} onOpen={(id) => open(id, ways[id] ?? 0)} /> : <Empty title="No pinned lines yet" text="Open a route and tap the pin to follow its status here." />)
+          : (shown.length > 0 ? <NearbyList lines={shown} agencies={index.agencies} now={now} timezone={index.timezone} clocks={clocks} ways={ways} onWay={chooseWay} onOpen={open} /> : <Empty title={`Nothing ${agency === undefined ? '' : `from ${filter} `}near here right now`} text={live.online ? 'Try another place, or pin a line to follow it from anywhere.' : 'Pick a station to see the train times saved on this phone.'} />)}
         {isPinned && <AccountNote account={account} />}
         <p className="credit"><a href={index.credit.url}>{index.credit.text}</a>. Walking times are estimates.</p>
       </main>

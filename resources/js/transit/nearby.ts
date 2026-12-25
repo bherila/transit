@@ -11,6 +11,7 @@ export interface Leg {
   stopName: string;
   distance: number;
   walk: number;
+  /** Empty when nothing is coming. */
   times: { time: number; trip: string; headsign: string }[];
   /** The first arrival the person can still walk to, as a position in `times`. */
   lead: number;
@@ -31,8 +32,8 @@ const RAIL_METERS = 2400;
 /** The closest stop may be one where a line only ends, so its next closest is asked for too. */
 const CHOICES = 2;
 export const MOST_STOPS = 80;
-/** Later than this is tonight's owl bus, not something nearby to wait for. */
-const AHEAD_SECONDS = 90 * 60;
+/** Legs whose stops are about as far as each other, so crossing the street does not switch direction. */
+const SAME_METERS = 60;
 
 export const lineId = (line: Line): string => `${line.agency}:${line.code}`;
 
@@ -70,7 +71,7 @@ export function stopsToAsk(closest: [number, Choice[]][]): string[] {
   return [...new Set(closest.flatMap(([, choices]) => choices.map((choice) => choice.stopId)))].slice(0, MOST_STOPS);
 }
 
-/** The lines near a place that have something coming, closest first. */
+/** The lines near a place, closest first, with whatever is coming. */
 export function nearbyLines(index: RegionIndex, closest: [number, Choice[]][], arrivals: Arrivals, now: number): NearbyLine[] {
   const lines = new Map<string, NearbyLine>();
 
@@ -79,12 +80,15 @@ export function nearbyLines(index: RegionIndex, closest: [number, Choice[]][], a
     if (line === undefined) continue;
     const direction = (key & 1) as Direction;
 
-    for (const choice of choices) {
-      const times = (arrivals[choice.stopId] ?? [])
-        .filter(([code, way, , time]) => code === line.code && way === direction && time >= now - 15 && time <= now + AHEAD_SECONDS)
-        .map(([, , headsign, time, trip]) => ({ time, trip, headsign }));
-      if (times.length === 0) continue;
-
+    const options = choices.map((choice) => ({
+      choice,
+      times: (arrivals[choice.stopId] ?? [])
+        .filter(([code, way, , time]) => code === line.code && way === direction && time >= now - 15)
+        .map(([, , headsign, time, trip]) => ({ time, trip, headsign })),
+    }));
+    const option = options.find(({ times }) => times.length > 0) ?? options[0];
+    if (option !== undefined) {
+      const { choice, times } = option;
       const walk = walkMinutes(choice.distance);
       const reachable = times.findIndex(({ time }) => minutesUntil(time, now) >= walk - 1);
       const lead = Math.max(0, reachable);
@@ -98,22 +102,33 @@ export function nearbyLines(index: RegionIndex, closest: [number, Choice[]][], a
         entry.walk = walk;
       }
       lines.set(id, entry);
-      break;
     }
   }
 
   return [...lines.values()].sort((a, b) => a.distance - b.distance);
 }
 
+/** A line with nothing coming is worth a place in the list only when its stop is close. */
+export const worthListing = ({ distance, legs }: NearbyLine): boolean => distance <= BUS_METERS || legs.some(({ times }) => times.length > 0);
+
+/** The direction to show for a line: the one chosen before, else one with something coming, else the closer. */
+export function legToShow({ legs }: NearbyLine, chosen: Direction | undefined): Leg | undefined {
+  return legs.find(({ direction }) => direction === chosen) ?? [...legs].sort((a, b) =>
+    Number(b.times.length > 0) - Number(a.times.length > 0) || Math.round(a.distance / SAME_METERS) - Math.round(b.distance / SAME_METERS) || a.direction - b.direction)[0];
+}
+
 export const minutesUntil = (time: number, now: number): number => Math.max(0, Math.floor((time - now) / 60));
 
 const BANDS: [label: string, upTo: number][] = [['Right here', 3], ['A short walk', 9], ['A longer walk', Infinity]];
 
+/** In bands by walking time. In each, lines with nothing coming go last. */
 export function byWalk(lines: NearbyLine[]): { label: string; lines: NearbyLine[] }[] {
   let from = -1;
 
   return BANDS.map(([label, upTo]) => {
-    const group = { label, lines: lines.filter(({ walk }) => walk > from && walk <= upTo) };
+    const near = lines.filter(({ walk }) => walk > from && walk <= upTo);
+    const coming = ({ legs }: NearbyLine): boolean => legs.some(({ times }) => times.length > 0);
+    const group = { label, lines: [...near.filter(coming), ...near.filter((line) => !coming(line))] };
     from = upTo;
 
     return group;
