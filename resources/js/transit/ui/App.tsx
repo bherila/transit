@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
+import { PinStore } from '../account';
 import { ago, clock } from '../clock';
 import { regionAt } from '../geo';
 import { fetchJson, LiveTimes } from '../live';
@@ -9,6 +10,7 @@ import { closestStops, lineId, nearbyLines, stations as stationsOf, stopsToAsk }
 import { load, save } from '../saved';
 import { summarize } from '../status';
 import type { Direction, Region } from '../types';
+import { AccountNote } from './AccountNote';
 import { Outside, Welcome } from './FullScreens';
 import { Icon } from './Icon';
 import { InstallCard } from './InstallCard';
@@ -27,6 +29,8 @@ interface Regions {
 /** Older than this, a countdown would promise more than we know. */
 const OLD_SECONDS = 300;
 const BUS = 3;
+const NO_PINS: string[] = [];
+const pinStore = new PinStore();
 
 function useSaved<T>(key: string, initial: T): [T, (value: T) => void] {
   const [value, setValue] = useState<T>(() => load<T>(key) ?? initial);
@@ -133,12 +137,17 @@ function RegionApp({ region, device, place, locationState, placesOpen, regionNot
   const [times] = useState(() => new LiveTimes(region));
   const live = useSyncExternalStore(times.subscribe, times.get);
   const { index } = live;
-  const [pins, setPins] = useSaved<string[]>(`pins:${region}`, []);
+  const account = useSyncExternalStore(pinStore.subscribe, pinStore.get);
+  const pins = account.pins[region] ?? NO_PINS;
   const [filter, setFilter] = useState('All');
   const [openLine, direction, open] = useOpenLine();
   const now = useNow(live.skew);
 
   useEffect(() => times.start(), [times]);
+  // When the app opens, and each time the connection returns.
+  useEffect(() => {
+    if (live.online) void pinStore.sync();
+  }, [live.online]);
 
   const stations = useMemo(() => (index === null ? [] : stationsOf(index)), [index]);
   // A chosen region with no place in it starts at one of its stations.
@@ -183,7 +192,7 @@ function RegionApp({ region, device, place, locationState, placesOpen, regionNot
       <LineScreen index={index} line={opened} direction={direction} legs={Object.fromEntries(legs.map((leg) => [leg.direction, leg]))}
         closest={Object.fromEntries(mine.map(([key, choices]) => [key & 1, choices[0]]))} railTrips={railTrips} summary={summaryOf(openLine, opened.mode)}
         pinned={pins.includes(openLine)} now={now} clocks={clocks} online={live.online} onBack={() => history.back()}
-        onDirection={(way) => open(openLine, way, true)} onPin={() => setPins(pins.includes(openLine) ? pins.filter((id) => id !== openLine) : [...pins, openLine])} />
+        onDirection={(way) => open(openLine, way, true)} onPin={() => pinStore.toggle(region, openLine)} />
     );
   }
 
@@ -216,6 +225,7 @@ function RegionApp({ region, device, place, locationState, placesOpen, regionNot
         {isPinned
           ? (pinned.length > 0 ? <PinnedList pinned={pinned} agencies={index.agencies} onOpen={(id) => open(id, 0)} /> : <Empty title="No pinned lines yet" text="Open a route and tap the pin to follow its status here." />)
           : (shown.length > 0 ? <NearbyList lines={shown} agencies={index.agencies} now={now} timezone={index.timezone} clocks={clocks} onOpen={open} /> : <Empty title={`Nothing ${agency === undefined ? '' : `from ${filter} `}near here right now`} text={live.online ? 'Try another place, or pin a line to follow it from anywhere.' : 'Pick a station to see the train times saved on this phone.'} />)}
+        {isPinned && <AccountNote account={account} />}
         <p className="credit"><a href={index.credit.url}>{index.credit.text}</a>. Walking times are estimates.</p>
       </main>
       {placesOpen && <PlaceSheet index={index} stations={stations} here={device === null ? null : here} chosen={place?.name ?? null} location={locationState} regionNote={regionNote} onLocation={onLocation} onPlace={onPlace} onRegion={onRegions} onClose={() => onPlaces(false)} />}

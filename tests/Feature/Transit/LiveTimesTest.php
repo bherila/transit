@@ -3,12 +3,14 @@
 namespace Tests\Feature\Transit;
 
 use App\Transit\Activity;
+use App\Transit\LiveStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Tests\Support\TransitFixtures as Fixtures;
@@ -100,6 +102,21 @@ final class LiveTimesTest extends TestCase
             ->assertJsonPath('lines.SF:J.alerts.*.severe', [true, false])
             ->assertJsonPath('lines.SF:14', ['running' => null, 'alerts' => []])
             ->assertJsonPath('lines.BA:Yellow.alerts.0.severe', true);
+    }
+
+    public function test_only_two_versions_of_the_times_are_kept(): void
+    {
+        $store = new LiveStore;
+        $versions = [];
+        for ($n = 0; $n < 4; $n++) {
+            $store->put('SF', self::NOW + $n, ['s1' => [['J', 0, 'Balboa Park', self::NOW + $n, 'j1']]], [], [], []);
+            $versions[] = Cache::get('transit:live:SF')['version'];
+            usleep(2000);
+        }
+
+        $kept = array_map(fn (string $version): bool => Cache::has("transit:live:SF:$version:stop:s1"), $versions);
+        $this->assertSame([false, false, true, true], $kept);
+        $this->assertSame(self::NOW + 3, $store->arrivals('SF', ['s1'])['s1'][0][3]);
     }
 
     public function test_an_outage_keeps_the_last_times_with_their_age(): void
