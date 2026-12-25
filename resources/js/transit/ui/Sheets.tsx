@@ -51,7 +51,7 @@ const LOCATION_NOTES: Record<LocationState, string> = {
   finding: 'Finding you',
   found: 'Your location',
   denied: 'Location is turned off for this app in your settings',
-  unavailable: 'Can\u2019t find you right now. Using your last location',
+  unavailable: 'Can\u2019t find you right now',
 };
 
 interface PlaceSheetProps {
