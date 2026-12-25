@@ -66,14 +66,14 @@ final class TransitFixtures
     }
 
     /**
-     * @param  list<array{string, int, 2?: int, 3?: int}>  $stops  stop, time, delay, schedule relationship
+     * @param  list<array{string, int, 2?: int|null, 3?: int}>  $stops  stop, time, delay, schedule relationship
      * @param  int  $relationship  3 is canceled
      */
     public static function tripUpdate(string $trip, array $stops, int $relationship = 0): string
     {
         $data = self::bytes(1, self::bytes(1, $trip).self::number(4, $relationship));
         foreach ($stops as $stop) {
-            $event = self::number(1, $stop[2] ?? 0).self::number(2, $stop[1]);
+            $event = (isset($stop[2]) ? self::number(1, $stop[2]) : '').self::number(2, $stop[1]);
             $data .= self::bytes(2, self::bytes(2, $event).self::bytes(4, $stop[0]).self::number(5, $stop[3] ?? 0));
         }
 

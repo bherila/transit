@@ -97,6 +97,9 @@ final readonly class FeedRefresher
                     'late' => $line['late'] + ($delay >= self::LATE_SECONDS ? 1 : 0),
                     'worst' => max($line['worst'], $delay),
                 ];
+                if ($next['delay'] === null || isset($line['unknown'])) {
+                    $status[$trip['line']]['unknown'] = true;
+                }
             }
         }
 

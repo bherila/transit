@@ -114,6 +114,19 @@ final class LiveTimesTest extends TestCase
             ->assertJsonPath('lines.BA:Yellow.alerts.0.severe', true);
     }
 
+    public function test_an_unreported_delay_is_unknown_even_when_another_vehicle_is_on_time(): void
+    {
+        $this->feeds(muni: [
+            Fixtures::tripUpdate('j1', [['s1', self::NOW + 240]]),
+            Fixtures::tripUpdate('j2', [['s2', self::NOW + 60, 0]]),
+            Fixtures::tripUpdate('b1', [['s3', self::NOW + 300, 0]]),
+        ]);
+        $this->getJson('/api/regions/bay-area/status?lines=SF:J,SF:14')
+            ->assertJsonPath('lines.SF:J.running.unknown', true)
+            ->assertJsonPath('lines.SF:J.running.trips', 2)
+            ->assertJsonMissingPath('lines.SF:14.running.unknown');
+    }
+
     public function test_only_two_versions_of_the_times_are_kept(): void
     {
         $store = new LiveStore;
@@ -156,7 +169,7 @@ final class LiveTimesTest extends TestCase
 
         Http::fake(['*' => Http::response('', 200)]);
         Artisan::call('transit:refresh');
-        $this->assertSame(self::NOW, $store->updated('SF'));
+        $this->assertSame(self::NOW, (new LiveStore)->updated('SF'));
         $this->assertSame('j1', $store->arrivals('SF', ['s1'])['s1'][0][4]);
 
         // An empty service with a valid, current header is authoritative.

@@ -26,6 +26,7 @@ export function summarize(status: LineStatus | undefined, vehicles: string): Sum
   // One late vehicle is ordinary. Two, and a third of them, is a line running late.
   if (severe.length > 0) return { bad: true, head: 'Delays reported', text: [...notes, ...lateText].join(' ') };
   if (late >= 2 && late * 3 >= trips) return { bad: true, head: `Some ${vehicles} late`, text: [...lateText, ...notes].join(' ') };
+  if (running?.unknown) return { bad: false, head: late > 0 ? 'Some delays reported' : 'Running, delays unknown', text: [...lateText, ...notes].join(' ') };
   if (trips === 0) return { bad: false, head: 'Nothing running right now', text: notes.join(' ') };
 
   return { bad: false, head: late > 0 ? 'Mostly on time' : 'On time', text: [...lateText, ...notes].join(' ') };

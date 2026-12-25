@@ -13,7 +13,7 @@ use UnexpectedValueException;
  *
  * @phpstan-type Arrival array{string, int, string, int, string}
  * @phpstan-type Trip array{trip: string, line: string, direction: int, headsign: string, stops: list<array{string, int}>, ends?: bool}
- * @phpstan-type LineStatus array{trips: int, late: int, worst: int}
+ * @phpstan-type LineStatus array{trips: int, late: int, worst: int, unknown?: bool}
  */
 final class LiveStore
 {

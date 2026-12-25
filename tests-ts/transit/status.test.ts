@@ -10,6 +10,12 @@ describe('line status', () => {
     expect(summarize({ running: { trips: 6, late: 2, worst: 571 }, alerts: [] }, 'trains')).toEqual({ bad: true, head: 'Some trains late', text: '2 of 6 trains are at least 5 min late, the worst by about 10.' });
   });
 
+  it('does not assume a missing delay is zero', () => {
+    const running = { trips: 2, late: 0, worst: 0, unknown: true };
+    expect(summarize({ running, alerts: [] }, 'trains').head).toBe('Running, delays unknown');
+    expect(summarize({ running: { ...running, late: 1, worst: 480 }, alerts: [] }, 'trains').text).toContain('8 min late');
+  });
+
   it('puts a serious alert first and does not raise the alarm for an elevator', () => {
     const elevator = alert({ title: 'Elevator out at Van Ness', at_stops: true });
     expect(summarize({ running: { trips: 4, late: 0, worst: 0 }, alerts: [elevator] }, 'trains')).toEqual({ bad: false, head: 'On time', text: 'Elevator out at Van Ness.' });

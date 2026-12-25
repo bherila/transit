@@ -60,7 +60,7 @@ export interface LineAlert {
 }
 
 export interface LineStatus {
-  running: { trips: number; late: number; worst: number } | null;
+  running: { trips: number; late: number; worst: number; unknown?: boolean } | null;
   alerts: LineAlert[];
 }
 
