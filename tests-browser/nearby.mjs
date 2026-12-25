@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { chromium } from 'playwright-core';
+
+import { serve } from './fixture.mjs';
+
+async function visit(t, { latitude = 0, accuracy = 10 } = {}) {
+  const { origin, state } = await serve(t);
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 }, permissions: ['geolocation'],
+    geolocation: { latitude, longitude: 0, accuracy },
+  });
+  const errors = [];
+  await context.route((url) => url.origin !== origin, (route) => {
+    errors.push('External request to ' + route.request().url());
+
+    return route.abort();
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (error) => errors.push(error.message));
+  t.after(() => assert.deepEqual(errors, []));
+  page.setDefaultTimeout(10_000);
+  const button = (name) => page.getByRole('button', { name });
+  await page.clock.install();
+  await page.goto(origin);
+  await button('Use my location').click();
+
+  return { page, context, state, button };
+}
+
+void test('nearby, switch direction, pin, reopen offline and refresh when online', async (t) => {
+  const { page, context, state, button } = await visit(t);
+  await button(/To Park.*Market.*min/).waitFor();
+  assert.deepEqual(await page.getByRole('listitem').locator('.badge').allTextContents(), ['7', 'R']);
+  await button(/show the other direction, to Lake/).click();
+  await button(/To Lake.*Library.*12 min/).click();
+  await page.getByRole('heading', { name: 'Library' }).waitFor();
+  await button(/Pin this line/).click();
+  await page.getByRole('button', { name: /Pin this line/, pressed: true }).waitFor();
+  await button('Back').click();
+  await button('Pinned').click();
+  await page.getByRole('listitem').getByText('7', { exact: true }).waitFor();
+
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await context.setOffline(true);
+  const shell = await page.reload();
+  assert.equal(shell?.fromServiceWorker(), true);
+  const offline = page.getByText(/Offline, saved/);
+  await offline.waitFor();
+  await button(/To Lake.*Library.*\d+:\d\d/).waitFor();
+  await button('Pinned').click();
+  await page.getByRole('listitem').getByText('7', { exact: true }).waitFor();
+  await button('All').click();
+
+  state.minutes = 24;
+  await context.setOffline(false);
+  await button(/To Lake.*Library.*24 min/).waitFor();
+  assert.equal(await offline.isVisible(), false);
+});
+
+void test('a rough location offers a manual choice', async (t) => {
+  const { page, button } = await visit(t, { accuracy: 1000 });
+  await button(/Near Market/).waitFor();
+  await page.clock.fastForward(9_000);
+  await page.getByText(/only knows roughly/).waitFor();
+  await button('Pick a place instead').click();
+  await page.getByRole('dialog').getByRole('button', { name: /Central/ }).click();
+  await button(/Central. Change place/).waitFor();
+});
+
+void test('outside the region, choose to explore it anyway', async (t) => {
+  const { page, button } = await visit(t, { latitude: 10 });
+  await page.getByRole('heading', { name: 'No live times here yet' }).waitFor();
+  await button('Look around the Test Valley').click();
+  await button(/Central. Change place/).waitFor();
+});

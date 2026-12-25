@@ -125,6 +125,18 @@ pnpm run test
 pnpm run build
 ```
 
+### Browser
+
+The browser checks use the built assets, a real service worker and synthetic transit data.
+They start their own loopback server and block external requests. No API key, database or
+running app is needed.
+
+```bash
+pnpm exec playwright-core install --only-shell chromium
+pnpm run build
+pnpm run test:browser
+```
+
 ### Backend
 
 ```bash

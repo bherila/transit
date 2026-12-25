@@ -46,6 +46,7 @@ jobs:
               - '.oxlintrc.json'
               - 'resources/**'
               - 'tests-ts/**'
+              - 'tests-browser/**'
               - '.github/workflows/**'
             backend:
               - '**/*.php'
@@ -128,6 +129,13 @@ jobs:
             "pnpm run type-check" \
             "pnpm run lint" \
             "pnpm run test"
+
+      - name: Browser checks against the built app
+        if: needs.changes.outputs.frontend == 'true'
+        timeout-minutes: 4
+        run: |
+          pnpm exec playwright-core install --only-shell chromium
+          pnpm run test:browser
 
   backend:
     name: Backend checks
