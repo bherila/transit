@@ -184,6 +184,17 @@ secrets and variables, the `.env` keys a deploy requires, and the host's cron. T
 - **Runtime state lives in `storage/`.** Every release shares it. Anything the app writes
   elsewhere in the application directory is replaced on the next deploy.
 
+## Monitoring live times
+
+Point an external uptime monitor at `GET /api/regions/{region}/health` for each configured
+region. Expect HTTP 200 and `"ok":true`. Alert on sustained failures and notify on recovery.
+The probe reads cached feed timestamps without marking anyone active or refreshing feeds.
+
+HTTP 503 lists the affected agency codes in `unhealthy`. A missing feed, a timestamp more
+than five minutes in the future, or data older than the idle polling interval plus five
+minutes (20 minutes total) fails the check. A fresh feed with no trips is healthy.
+This checks trip update freshness only. It cannot detect missing individual trips or alerts.
+
 ## License
 
 All rights reserved.
