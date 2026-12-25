@@ -42,8 +42,6 @@ final class TimetableImporter
         }
 
         $trips = [];
-        $directions = [];
-        $patterns = [];
         $headsigns = [];
         foreach ($this->rows($zip, 'trips.txt') as $row) {
             $line = $lineOfRoute[$row['route_id']] ?? null;
@@ -54,8 +52,11 @@ final class TimetableImporter
             $direction = (int) ($row['direction_id'] ?? 0) === 1 ? 1 : 0;
             $headsign = $this->title(trim($row['trip_headsign'] ?? '')) ?: $lines[$line]['name'];
             $service = $row['service_id'] ?? '';
-            $directions[$row['trip_id']] = $patterns[$line][$direction][$service] ??= [$line, $direction, $service];
-            $trips[] = ['agency' => $agency->key, 'trip' => $row['trip_id'], 'line' => $line, 'direction' => $direction, 'headsign' => $headsign, 'last_stop' => null];
+            $id = $row['trip_id'];
+            if (isset($trips[$id])) {
+                throw new RuntimeException("Duplicate trip in the {$agency->name} timetable.");
+            }
+            $trips[$id] = new ImportTrip($id, $line, $direction, $service, $headsign);
         }
 
         $calendar = [];
@@ -68,38 +69,29 @@ final class TimetableImporter
 
         $packedTimes = [];
         $served = [];
-        $last = [];
         foreach ($this->rows($zip, 'stop_times.txt', ['trip_id', 'stop_id', 'stop_sequence', 'departure_time', 'pickup_type']) as $row) {
-            $trip = $directions[$row['trip_id']] ?? null;
-            if ($trip !== null) {
-                $served[$row['stop_id']][$trip[0]][$trip[1]] = true;
-                $sequence = (int) ($row['stop_sequence'] ?? 0);
-                // Hold back the highest sequence, even for unsorted trips. Only a stop
-                // with a later stop on that trip can have a boardable departure.
-                $candidate = [$sequence, $row['stop_id'], ($row['pickup_type'] ?? '0') === '1' ? '' : ($row['departure_time'] ?? '')];
-                $previous = $last[$row['trip_id']] ?? null;
-                if ($previous === null || $sequence >= $previous[0]) {
-                    $last[$row['trip_id']] = $candidate;
-                    $candidate = $previous;
-                }
-                if ($candidate !== null && $candidate[2] !== '' && isset($calendar[$trip[2]])) {
-                    $parts = explode(':', $candidate[2]);
-                    if (count($parts) === 3) {
-                        $seconds = (int) $parts[0] * 3600 + (int) $parts[1] * 60 + (int) $parts[2];
-                        // Four bytes per departure while streaming millions of stop times.
-                        $packedTimes[$candidate[1]][$trip[0]][$trip[1]][$trip[2]] ??= '';
-                        $packedTimes[$candidate[1]][$trip[0]][$trip[1]][$trip[2]] .= pack('N', $seconds);
-                    }
-                }
+            $trip = $trips[$row['trip_id']] ?? null;
+            if ($trip === null) {
+                continue;
+            }
+            $served[$row['stop_id']][$trip->line][$trip->direction] = true;
+            $departure = ($row['pickup_type'] ?? '0') === '1' ? '' : ($row['departure_time'] ?? '');
+            $candidate = $trip->visit((int) ($row['stop_sequence'] ?? 0), $row['stop_id'], $departure);
+            if ($candidate === null || ! isset($calendar[$trip->service])) {
+                continue;
+            }
+            [$stop, $time] = $candidate;
+            $parts = explode(':', $time);
+            if (count($parts) === 3) {
+                $seconds = (int) $parts[0] * 3600 + (int) $parts[1] * 60 + (int) $parts[2];
+                // Four bytes per departure while streaming millions of stop times.
+                $packedTimes[$stop][$trip->line][$trip->direction][$trip->service] ??= '';
+                $packedTimes[$stop][$trip->line][$trip->direction][$trip->service] .= pack('N', $seconds);
             }
         }
 
-        unset($directions, $patterns);
-        foreach ($trips as &$trip) {
-            $trip['last_stop'] = $last[$trip['trip']][1] ?? null;
-        }
-        unset($trip, $last);
-
+        // The stop-time stream is complete. Drop the trip-id lookup before building rows.
+        $trips = array_values($trips);
         $stops = [];
         $lineStops = [];
         foreach ($this->rows($zip, 'stops.txt') as $row) {
@@ -133,12 +125,12 @@ final class TimetableImporter
 
         unset($served, $packedTimes);
         $names = array_column($stops, 'name', 'stop');
-        foreach ($trips as &$trip) {
-            $name = $names[$trip['last_stop'] ?? ''] ?? null;
+        foreach ($trips as $trip) {
+            $name = $names[$trip->lastStop ?? ''] ?? null;
             if ($agency->lastStopNames !== null && $name !== null) {
-                $trip['headsign'] = $agency->lastStopNames[$name] ?? $name;
+                $trip->headsign = $agency->lastStopNames[$name] ?? $name;
             }
-            $headsigns[$trip['line']][$trip['direction']][$trip['headsign']] = ($headsigns[$trip['line']][$trip['direction']][$trip['headsign']] ?? 0) + 1;
+            $headsigns[$trip->line][$trip->direction][$trip->headsign] = ($headsigns[$trip->line][$trip->direction][$trip->headsign] ?? 0) + 1;
         }
         unset($trip);
 
@@ -157,11 +149,17 @@ final class TimetableImporter
         }
 
         DB::transaction(function () use ($agency, $zip, $lines, $stops, $trips, $lineStops, $calendar): void {
-            foreach (['transit_lines' => $lines, 'transit_stops' => $stops, 'transit_trips' => $trips, 'transit_line_stops' => $lineStops] as $table => $rows) {
+            foreach (['transit_lines' => $lines, 'transit_stops' => $stops, 'transit_line_stops' => $lineStops] as $table => $rows) {
                 DB::table($table)->where('agency', $agency->key)->delete();
                 foreach (array_chunk($rows, self::ROWS_PER_INSERT) as $chunk) {
                     DB::table($table)->insert($chunk);
                 }
+            }
+
+            // Materialize associative rows only for the current insert.
+            DB::table('transit_trips')->where('agency', $agency->key)->delete();
+            foreach (array_chunk($trips, self::ROWS_PER_INSERT) as $chunk) {
+                DB::table('transit_trips')->insert(array_map(fn (ImportTrip $trip): array => $trip->row($agency->key), $chunk));
             }
 
             DB::table('transit_imports')->updateOrInsert(

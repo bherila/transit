@@ -37,6 +37,21 @@ final class TimetableImportTest extends TestCase
         $this->assertDatabaseHas('transit_stops', ['agency' => 'BA', 'stop' => '901', 'feed_stop' => 'M20-1']);
     }
 
+    public function test_duplicate_trip_ids_cannot_silently_overwrite_a_direction(): void
+    {
+        Fixtures::importAll();
+        try {
+            (new TimetableImporter)->import(Fixtures::agency('SF'), Fixtures::zip([
+                'routes.txt' => "route_id,route_type\nJ,0\n",
+                'trips.txt' => "route_id,trip_id,direction_id\nJ,1,0\nJ,1,1\n",
+            ]));
+            $this->fail('A duplicate trip was accepted.');
+        } catch (RuntimeException $error) {
+            $this->assertStringContainsString('Duplicate trip', $error->getMessage());
+        }
+        $this->assertDatabaseHas('transit_trips', ['trip' => 'j1', 'last_stop' => 's2']);
+    }
+
     public function test_a_bad_timetable_leaves_the_last_one_in_place(): void
     {
         Fixtures::importAll();
