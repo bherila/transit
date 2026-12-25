@@ -22,6 +22,8 @@ interface LineScreenProps {
   railTrips: ReadonlyMap<string, TripStops>;
   summary: Summary;
   pinned: boolean;
+  savedHere: boolean;
+  onSaveStop: () => void;
   now: number;
   clocks: boolean;
   /** Why the line could not be pinned, if it was not. */
@@ -36,7 +38,7 @@ interface LineScreenProps {
 const SHOWN = 6;
 const ONWARD = 6;
 
-export function LineScreen({ index, line, legs, direction, closest, railTrips, summary, pinned, now, clocks, notice, locationNotice, online, onDirection, onPin, onBack }: LineScreenProps) {
+export function LineScreen({ index, line, legs, direction, closest, railTrips, summary, pinned, savedHere, onSaveStop, now, clocks, notice, locationNotice, online, onDirection, onPin, onBack }: LineScreenProps) {
   const leg = legs[direction];
   const stop = leg ?? closest[direction];
   const times = leg?.times.slice(0, SHOWN) ?? [];
@@ -55,7 +57,7 @@ export function LineScreen({ index, line, legs, direction, closest, railTrips, s
         <button type="button" className="square" aria-label="Back" onClick={onBack}><Icon name="back" size={26} /></button>
         <Badge line={line} />
         <div className="line-name"><h1>{line.name}</h1><small>{index.agencies[line.agency]}</small></div>
-        <button type="button" className="square" aria-label="Pin this line" aria-pressed={pinned} onClick={onPin}><Icon name="pin" size={26} filled={pinned} /></button>
+        <button type="button" className="square" aria-label="Pin this line" aria-description={leg && !pinned ? `From ${leg.stopName} toward ${leg.headsign}` : undefined} aria-pressed={pinned} onClick={onPin}><Icon name="pin" size={26} filled={pinned} /></button>
       </header>
       <main className="scroll line-body">
         {locationNotice !== null && <p className="notice" role="status">{locationNotice}</p>}
@@ -70,6 +72,9 @@ export function LineScreen({ index, line, legs, direction, closest, railTrips, s
           <div>
             <h2>{stop.stopName}</h2>
             <small>{distanceText(stop.distance)} away{leg !== undefined && `, about ${Math.max(1, leg.walk)} min on foot`}</small>
+            {leg && pinned && (savedHere
+              ? <p className="notice" role="status">Pinned here toward {leg.headsign}</p>
+              : <p><button type="button" className="link-button" onClick={onSaveStop}>Use this stop and direction for my pin</button></p>)}
           </div>
         )}
         {times.length > 0 ? (

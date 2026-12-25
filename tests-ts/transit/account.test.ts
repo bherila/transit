@@ -1,15 +1,16 @@
-import type { Account, Pins } from '@/transit/account';
+import type { Account, Pins, Targets } from '@/transit/account';
 import { MOST_PINS, PinStore } from '@/transit/account';
 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 function server(pins: Pins, user: Account['user'] = { id: '1', name: 'Sam' }) {
-  const state = { pins, user, up: true, saves: 0 };
+  const state = { pins, user, targets: {} as Targets, up: true, saves: 0 };
 
   return { state, send: async (method: string, _path: string, _csrf?: string, body?: unknown): Promise<unknown> => {
     if (!state.up) throw new TypeError('Failed to fetch');
-    if (method === 'GET') return { user: state.user, pins: state.pins, sign_in_url: '/sign-in', csrf: 'token' } satisfies Account;
+    if (method === 'GET') return { user: state.user, pins: state.pins, targets: state.targets, revision: '1:0', sign_in_url: '/sign-in', csrf: 'token' } satisfies Account;
     state.pins = (body as { pins: Pins }).pins;
+    state.targets = (body as { targets: Targets }).targets;
     state.saves++;
 
     return null;
@@ -89,4 +90,102 @@ describe('pins', () => {
     expect(store.get().notice).toBeNull();
     await settle();
   });
+});
+
+const station = { stopId: 'SF:station', direction: 0 } as const;
+
+it('keeps a stop offline, moves it, and removes it with either alias', async () => {
+  const { state, send } = server({}, null);
+  const store = new PinStore(send);
+  store.toggle('bay', 'CT:Local Weekend', { stopId: 'CT:a', direction: 1 });
+  await settle();
+  const reopened = new PinStore(send);
+  expect(reopened.get().targets['bay']?.['CT:Local Weekday']).toEqual({ stopId: 'CT:a', direction: 1 });
+  state.user = { id: '1', name: 'Sam' };
+  reopened.setTarget('bay', 'CT:Local Weekend', { stopId: 'CT:b', direction: 0 });
+  await settle();
+  expect(state.targets['bay']?.['CT:Local Weekday']).toEqual({ stopId: 'CT:b', direction: 0 });
+  reopened.toggle('bay', 'CT:Local Weekend');
+  await settle();
+  expect(state.pins['bay']).toEqual([]);
+  expect(state.targets['bay']?.['CT:Local Weekday']).toBeUndefined();
+});
+
+it('replays only offline edits over another phone’s updated pins and stops', async () => {
+  const { state, send } = server({ bay: ['SF:14', 'SF:J', 'SF:1'] });
+  const store = new PinStore(send);
+  await store.sync();
+  state.up = false;
+  store.toggle('bay', 'SF:14');
+  store.toggle('bay', 'SF:2', station);
+  await settle();
+  state.pins = { bay: ['SF:14', 'SF:J', 'SF:3'] };
+  state.targets = { bay: { 'SF:J': station } };
+  state.up = true;
+  await new PinStore(send).sync();
+  expect(state.pins).toEqual({ bay: ['SF:J', 'SF:3', 'SF:2'] });
+  expect(state.targets['bay']).toEqual({ 'SF:J': station, 'SF:2': station });
+});
+
+it('never sends offline edits to another account, even after a failed first save', async () => {
+  const { state, send } = server({ bay: ['SF:14'] });
+  localStorage.setItem('nearby:1:pins', JSON.stringify({ bay: ['SF:J'] }));
+  const store = new PinStore(async (method, ...args) => {
+    if (method === 'PUT') throw new Error('conflict');
+
+    return send(method, ...args);
+  });
+  await store.sync();
+  state.user = { id: '2', name: 'Taylor' };
+  state.pins = { bay: ['SF:3'] };
+  const reopened = new PinStore(send);
+  await reopened.sync();
+  expect(reopened.get().pins).toEqual({ bay: ['SF:3'] });
+  expect(state.saves).toBe(0);
+
+  state.user = { id: '1', name: 'Sam' };
+  state.pins = { bay: ['SF:2'] };
+  await reopened.sync();
+  expect(state.pins).toEqual({ bay: ['SF:2', 'SF:J'] });
+});
+
+it('retries the first failed upload against the latest revision', async () => {
+  jest.useFakeTimers();
+  try {
+    localStorage.setItem('nearby:1:pins', JSON.stringify({ bay: ['SF:J'] }));
+    const { state, send } = server({ bay: ['SF:14'] });
+    const revisions: string[] = [];
+    const store = new PinStore(async (method, ...args) => {
+      if (method === 'PUT') revisions.push((args[2] as { revision: string }).revision);
+      if (method === 'PUT' && revisions.length === 1) {
+        state.pins = { bay: ['SF:2'] };
+        throw new Error('conflict');
+      }
+      if (method === 'GET' && revisions.length) return { ...await send(method, ...args) as Account, revision: '1:1' };
+
+      return send(method, ...args);
+    });
+    await store.sync();
+    expect(store.get().pending).toBe(true);
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(store.get().pending).toBe(false);
+    expect(revisions).toEqual(['1:0', '1:1']);
+    expect(state.pins).toEqual({ bay: ['SF:2', 'SF:J'] });
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('keeps a stop changed while the first save was in flight', async () => {
+  const { state, send } = server({ bay: ['SF:J'] });
+  const store = new PinStore(async (method, ...args) => {
+    if (method === 'PUT' && !state.saves) store.setTarget('bay', 'SF:J', { ...station, direction: 1 });
+
+    return send(method, ...args);
+  });
+  await store.sync();
+  store.setTarget('bay', 'SF:J', station);
+  await settle();
+  await store.sync();
+  expect(state.targets['bay']?.['SF:J']?.direction).toBe(1);
 });

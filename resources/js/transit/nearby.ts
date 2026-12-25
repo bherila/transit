@@ -1,3 +1,4 @@
+import type { PinTarget } from './account';
 import { meters, walkMinutes } from './geo';
 import { canonical } from './lines';
 import type { Departures, Schedule } from './schedule';
@@ -71,8 +72,27 @@ export function closestStops(index: RegionIndex, at: Position, only?: ReadonlySe
 }
 
 /** The stops to ask the server about, closest lines first. */
-export function stopsToAsk(closest: [number, Choice[]][]): string[] {
-  return [...new Set(closest.flatMap(([, choices]) => choices.map((choice) => choice.stopId)))].slice(0, MOST_STOPS);
+export function stopsToAsk(closest: [number, Choice[]][], priority: string[] = []): string[] {
+  return [...new Set([...priority, ...closest.flatMap(([, choices]) => choices.map((choice) => choice.stopId))])].slice(0, MOST_STOPS);
+}
+
+/** Resolve exact saved platforms against the current timetable, without a distance cutoff. */
+export function pinnedStops(index: RegionIndex, at: Position, targets: Record<string, PinTarget>): [number, Choice[]][] {
+  const wanted = new Set(Object.values(targets).map(({ stopId }) => stopId));
+  const result: [number, Choice[]][] = [];
+  for (const [stopId, stopName, lat, lon, serves] of index.stops) {
+    if (!wanted.has(stopId)) continue;
+    for (const key of serves) {
+      const line = index.lines[key >> 1];
+      if (!line) continue;
+      const target = targets[lineId(line)];
+      if (target?.stopId === stopId && target.direction === (key & 1)) {
+        result.push([key, [{ stopId, stopName, distance: meters(at, { lat, lon }) }]]);
+      }
+    }
+  }
+
+  return result;
 }
 
 /** The lines near a place, closest first, with whatever is coming. */

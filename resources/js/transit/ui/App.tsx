@@ -10,7 +10,7 @@ import { fetchJson, LiveTimes } from '../live';
 import type { Fix } from '../location';
 import { isEarlier, useLocation } from '../location';
 import type { Station } from '../nearby';
-import { closestStops, lineId, nearbyLines, stations as stationsOf, stopsToAsk, worthListing } from '../nearby';
+import { closestStops, lineId, nearbyLines, pinnedStops, stations as stationsOf, stopsToAsk, worthListing } from '../nearby';
 import { load, save } from '../saved';
 import { useSchedule } from '../schedule';
 import { summarize } from '../status';
@@ -45,7 +45,7 @@ function useSaved<T>(key: string, initial: T): [T, (value: T) => void] {
 }
 
 /** The open line is in the address, so the phone's own Back works. */
-function useOpenLine(): [string | null, Direction, (line: string, direction: Direction, replace?: boolean) => void] {
+function useOpenLine(): [string | null, Direction, (line: string, direction: Direction, replace?: boolean, pinned?: boolean) => void] {
   const [hash, setHash] = useState(location.hash);
   useEffect(() => {
     const changed = (): void => setHash(location.hash);
@@ -53,10 +53,17 @@ function useOpenLine(): [string | null, Direction, (line: string, direction: Dir
 
     return () => window.removeEventListener('popstate', changed);
   }, []);
-  const match = /^#line=([^&]+)&way=([01])$/.exec(hash);
+  const match = /^#line=([^&]+)&way=([01])(?:&pinned=1)?$/.exec(hash);
 
-  return [match?.[1] === undefined ? null : canonical(decodeURIComponent(match[1])), match?.[2] === '1' ? 1 : 0, (line, direction, replace = false) => {
-    const next = `#line=${encodeURIComponent(line)}&way=${direction}`;
+  let id = null;
+  try {
+    if (match?.[1]) id = canonical(decodeURIComponent(match[1]));
+  } catch {
+    // An incomplete percent escape in a shared link falls back to the list.
+  }
+
+  return [id, match?.[2] === '1' ? 1 : 0, (line, direction, replace = false, pinned = false) => {
+    const next = `#line=${encodeURIComponent(line)}&way=${direction}${pinned ? '&pinned=1' : ''}`;
     history[replace ? 'replaceState' : 'pushState'](null, '', next);
     setHash(next);
   }];
@@ -142,9 +149,9 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
   const live = useSyncExternalStore(times.subscribe, times.get);
   const index = useMemo(() => live.index && displayIndex(live.index), [live.index]);
   const account = useSyncExternalStore(pinStore.subscribe, pinStore.get);
-  const rawPins = account.pins[region] ?? NO_PINS;
-  const pins = useMemo(() => [...new Set(rawPins.map(canonical))], [rawPins]);
-  const [filter, setFilter] = useState('All');
+  const pins = account.pins[region] ?? NO_PINS;
+  const targets = account.targets[region];
+  const [filter, setFilter] = useState(() => location.hash.endsWith('&pinned=1') ? 'Pinned' : 'All');
   const [openLine, direction, open] = useOpenLine();
   const [savedWays, setWays] = useSaved<Record<string, Direction>>(`ways:${region}`, {});
   const ways = { ...Object.fromEntries(Object.entries(savedWays).map(([id, way]) => [canonical(id), way])), ...savedWays };
@@ -165,8 +172,9 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
   const closest = useMemo(() => (index === null || lat === undefined || lon === undefined ? [] : closestStops(index, { lat, lon })), [index, lat, lon]);
   const followed = useMemo(() => new Set(openLine === null ? pins : [...pins, openLine]), [pins, openLine]);
   const closestFollowed = useMemo(() => (index === null || lat === undefined || lon === undefined ? [] : closestStops(index, { lat, lon }, followed)), [index, lat, lon, followed]);
+  const savedStops = useMemo(() => (!index || lat === undefined || lon === undefined || !targets ? [] : pinnedStops(index, { lat, lon }, targets)), [index, lat, lon, targets]);
   // Pinned lines first: they are kept for offline use wherever the person is.
-  const stops = useMemo(() => stopsToAsk([...closestFollowed, ...closest]), [closest, closestFollowed]);
+  const stops = useMemo(() => stopsToAsk([...closestFollowed, ...closest], stopsToAsk(savedStops)), [closest, closestFollowed, savedStops]);
   const schedule = useSchedule(region, stops, live.online, now);
   useEffect(() => times.watch(stops, [...followed].flatMap(sourceIds)), [times, stops, followed]);
 
@@ -185,12 +193,13 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
   const vehicles = (mode: number): string => (mode === BUS ? 'buses' : 'trains');
   const summaryOf = (id: string, mode: number) => summarize(lineStatus(live.status?.lines, id), vehicles(mode));
 
+  const savedLegs = new Map(nearbyLines(index, savedStops, live.arrivals, now, schedule).map(({ id, legs }) => [id, legs[0]]));
   const pinned = pins.flatMap((id): PinnedLine[] => {
     const line = index.lines.find((candidate) => lineId(candidate) === id);
     if (line === undefined) return [];
     const position = index.lines.indexOf(line);
 
-    return [{ line, summary: summaryOf(id, line.mode), closest: closestFollowed.find(([key]) => key >> 1 === position)?.[1][0] ?? null }];
+    return [{ line, leg: savedLegs.get(id), missing: targets?.[id] !== undefined && !savedLegs.has(id), summary: summaryOf(id, line.mode), closest: closestFollowed.find(([key]) => key >> 1 === position)?.[1][0] ?? null }];
   }).sort((a, b) => Number(b.summary.bad) - Number(a.summary.bad));
   const late = pinned.filter(({ line, summary }) => summary.bad && !clocks(line.agency));
 
@@ -204,16 +213,22 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
   if (opened !== undefined && openLine !== null) {
     const position = index.lines.indexOf(opened);
     const mine = closestFollowed.filter(([key]) => key >> 1 === position);
-    const legs = nearbyLines(index, mine, live.arrivals, now, schedule)[0]?.legs ?? [];
+    const nearbyLegs = nearbyLines(index, mine, live.arrivals, now, schedule)[0]?.legs ?? [];
+    const saved = savedLegs.get(openLine);
+    const legs = filter === 'Pinned' && saved ? [...nearbyLegs.filter((leg) => leg.direction !== saved.direction), saved] : nearbyLegs;
+    const current = legs.find((leg) => leg.direction === direction);
+    const target = current && { stopId: current.stopId, direction };
+    const matches = saved && saved.direction === direction && saved.stopId === current?.stopId;
 
     return (
       <LineScreen index={index} line={opened} direction={direction} legs={Object.fromEntries(legs.map((leg) => [leg.direction, leg]))}
         closest={Object.fromEntries(mine.map(([key, choices]) => [key & 1, choices[0]]))} railTrips={railTrips} summary={summaryOf(openLine, opened.mode)}
         pinned={pins.includes(openLine)} now={now} clocks={clocks(opened.agency)} notice={account.notice} locationNotice={locationNotice} online={live.online} onBack={() => history.back()}
+        savedHere={Boolean(matches)} onSaveStop={() => target && pinStore.setTarget(region, openLine, target)}
         onDirection={(way) => {
           chooseWay(openLine, way);
-          open(openLine, way, true);
-        }} onPin={() => pinStore.toggle(region, openLine)} />
+          open(openLine, way, true, filter === 'Pinned');
+        }} onPin={() => pinStore.toggle(region, openLine, target)} />
     );
   }
 
@@ -254,7 +269,7 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
         <InstallCard />
         {isPinned && account.notice !== null && <p className="notice" role="status">{account.notice}</p>}
         {isPinned
-          ? (pinned.length > 0 ? <PinnedList pinned={pinned} agencies={index.agencies} onOpen={(id) => open(id, ways[id] ?? 0)} /> : <Empty title="No pinned lines yet" text="Open a route and tap the pin to follow its status here." />)
+          ? (pinned.length > 0 ? <PinnedList pinned={pinned} agencies={index.agencies} now={now} timezone={index.timezone} clocks={clocks} onOpen={(id) => open(id, savedLegs.get(id)?.direction ?? ways[id] ?? 0, false, true)} /> : <Empty title="No pinned lines yet" text="Open a route and tap the pin to save its stop and direction here." />)
           : (shown.length > 0 ? <NearbyList lines={shown} agencies={index.agencies} now={now} timezone={index.timezone} clocks={clocks} ways={ways} onWay={chooseWay} onOpen={open} /> : <Empty title={`Nothing ${agency === undefined ? '' : `from ${filter} `}near here right now`} text={live.online ? 'Try another place, or pin a line to follow it from anywhere.' : 'Pick a station to see the train times saved on this phone.'} />)}
         {isPinned && <AccountNote account={account} />}
         <p className="credit"><a href={index.credit.url}>{index.credit.text}</a>. Walking times are estimates.</p>
