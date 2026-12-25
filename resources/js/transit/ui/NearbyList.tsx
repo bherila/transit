@@ -3,6 +3,7 @@ import { distanceText } from '../geo';
 import { lineLabel } from '../lines';
 import type { Leg, NearbyLine } from '../nearby';
 import { byWalk, legToShow, minutesUntil } from '../nearby';
+import { scheduleText } from '../schedule';
 import type { Direction } from '../types';
 import { Badge } from './Badge';
 import { Icon } from './Icon';
@@ -74,7 +75,7 @@ function LegButton({ leg, now, timezone, clocks, onOpen }: LegButtonProps) {
           {missed !== undefined && `. Too far for the ${tooFar(missed.time)}`}
         </small>
       </span>
-      {lead === undefined ? <span className="leg-none">None coming</span> : (
+      {lead === undefined ? <span className="leg-none">{scheduleText(leg.scheduled, now, timezone)}</span> : (
         <span className="leg-times">
           <Countdown time={lead.time} now={now} timezone={timezone} clocks={clocks} />
           <small>{later.length > 0 ? `then ${later.map(({ time }) => short(time)).join(', ')}` : 'last one listed'}</small>

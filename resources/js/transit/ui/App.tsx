@@ -12,6 +12,7 @@ import { isEarlier, useLocation } from '../location';
 import type { Station } from '../nearby';
 import { closestStops, lineId, nearbyLines, stations as stationsOf, stopsToAsk, worthListing } from '../nearby';
 import { load, save } from '../saved';
+import { useSchedule } from '../schedule';
 import { summarize } from '../status';
 import type { Direction, Region } from '../types';
 import { AccountNote } from './AccountNote';
@@ -166,13 +167,14 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
   const closestFollowed = useMemo(() => (index === null || lat === undefined || lon === undefined ? [] : closestStops(index, { lat, lon }, followed)), [index, lat, lon, followed]);
   // Pinned lines first: they are kept for offline use wherever the person is.
   const stops = useMemo(() => stopsToAsk([...closestFollowed, ...closest]), [closest, closestFollowed]);
+  const schedule = useSchedule(region, stops, live.online, now);
   useEffect(() => times.watch(stops, [...followed].flatMap(sourceIds)), [times, stops, followed]);
 
   const railTrips = useMemo(() => new Map<string, TripStops>(Object.entries(live.rail?.trips ?? {}).flatMap(([agency, rows]) => rows.map((row) => [`${agency}:${row[0]}`, row[4]] as const))), [live.rail]);
 
   if (index === null) return <main className="full"><p>{live.online ? 'Getting the stops for your region.' : 'No connection. Nearby needs one the first time it opens, to get the stops for your region.'}</p></main>;
 
-  const lines = nearbyLines(index, closest, live.arrivals, now).filter(worthListing);
+  const lines = nearbyLines(index, closest, live.arrivals, now, schedule).filter(worthListing);
   const agency = Object.entries(index.agencies).find(([, name]) => name === filter)?.[0];
   const onScreen = agency === undefined ? Object.keys(index.agencies) : [agency];
   // Old times are shown as clock times: a countdown would promise more than we know.
@@ -202,7 +204,7 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
   if (opened !== undefined && openLine !== null) {
     const position = index.lines.indexOf(opened);
     const mine = closestFollowed.filter(([key]) => key >> 1 === position);
-    const legs = nearbyLines(index, mine, live.arrivals, now)[0]?.legs ?? [];
+    const legs = nearbyLines(index, mine, live.arrivals, now, schedule)[0]?.legs ?? [];
 
     return (
       <LineScreen index={index} line={opened} direction={direction} legs={Object.fromEntries(legs.map((leg) => [leg.direction, leg]))}

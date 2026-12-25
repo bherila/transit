@@ -58,7 +58,7 @@ a { color: var(--ink); }
 .leg-to { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .leg-to strong { font-size: 18px; line-height: 22px; font-weight: 600; }
 .leg-times { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; white-space: nowrap; }
-.leg-none { flex: none; max-width: 70px; text-align: right; font-size: 15px; line-height: 19px; font-weight: 600; color: var(--mute); }
+.leg-none { flex: 0 1 42%; max-width: 155px; text-align: right; font-size: 15px; line-height: 19px; font-weight: 600; color: var(--mute); }
 .swap { flex: none; align-self: stretch; width: 48px; margin: 4px -10px 4px -4px; display: grid; place-items: center; border-left: 1px solid var(--line); color: var(--mute); }
 .count { font: 700 32px/32px var(--narrow); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .count span { font-size: 17px; font-weight: 600; }
