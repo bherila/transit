@@ -23,6 +23,14 @@ describe('choosing between fixes', () => {
     expect(betterFix(fix(0, 10), later)).toBe(later);
   });
 
+  it('does not renew an expired precise position from a rough reading at the same coordinates', () => {
+    const old = fix(0, 10);
+    for (const now of [121, 3600]) {
+      const rough = fix(1, 1000, now);
+      expect(betterFix(old, rough)).toBe(rough);
+    }
+  });
+
   it('ignores jitter but follows a walk', () => {
     expect(betterFix(fix(0, 10), fix(4, 10, 5))).toEqual(fix(0, 10, 5));
     const step = fix(12, 10, 8);
