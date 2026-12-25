@@ -55,6 +55,8 @@ export async function serve(t) {
     ...Object.values(manifest).map(({ file }) => '/build/' + file),
   ].map((path) => [path, readFileSync('public' + path)]));
 
+  for (const revision of ['first', 'second', 'third']) files.set(`/build/${revision}.js`, Buffer.from(''));
+
   const state = { minutes: 12 };
   const server = createServer((req, res) => {
     const path = req.url.split('?')[0];

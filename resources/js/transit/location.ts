@@ -27,12 +27,12 @@ const RECENT_SECONDS = 120;
  * rough one replaces a good one only when it is old, or when it shows the person has moved.
  */
 export function betterFix(last: Fix | null, next: Fix): Fix {
-  if (last === null) return next;
+  if (last === null || isEarlier(last, next.at)) return next;
 
   const moved = meters(last, next);
   const lastAccuracy = last.accuracy + Math.max(0, next.at - last.at) * METERS_PER_SECOND;
   if (next.accuracy > lastAccuracy && moved <= next.accuracy) return last;
-  if (moved < NOISE_METERS && next.accuracy > last.accuracy * 0.7) return { ...last, at: next.at };
+  if (moved < NOISE_METERS && next.accuracy > last.accuracy * 0.7) return { ...last, accuracy: Math.max(last.accuracy, next.accuracy), at: next.at };
 
   return next;
 }

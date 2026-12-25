@@ -16,6 +16,20 @@ export interface LiveState {
   skew: number;
 }
 
+/** A refresh can land between the two requests. Only count down if both sources are fresh. */
+function arrivalAges(rail: RailAnswer | null, live: LiveAnswer | null): Answer['updated'] {
+  if (rail === null || live === null) return rail?.updated ?? live?.updated ?? {};
+  const updated = { ...rail.updated };
+  for (const stop of Object.keys(live.stops)) {
+    const agency = stop.slice(0, stop.indexOf(':'));
+    const a = updated[agency];
+    const b = live.updated[agency];
+    updated[agency] = a == null || b == null ? null : Math.min(a, b);
+  }
+
+  return updated;
+}
+
 export type Fetcher = (path: string) => Promise<unknown>;
 
 /** The server says when it next has something new; ask just after, within these limits. */
@@ -56,7 +70,7 @@ export class LiveTimes {
       rail,
       arrivals: { ...railArrivals(rail?.trips ?? {}), ...live?.stops },
       status: load<StatusAnswer>(`status:${region}`),
-      updated: rail?.updated ?? live?.updated ?? {},
+      updated: arrivalAges(rail, live),
       stale: rail?.stale ?? {},
       online: true,
       skew: 0,
@@ -124,7 +138,7 @@ export class LiveTimes {
         rail,
         arrivals: { ...railArrivals(rail.trips), ...live?.stops },
         status: status ?? this.state.status,
-        updated: rail.updated,
+        updated: arrivalAges(rail, live),
         stale: rail.stale ?? {},
         online: true,
         skew: rail.now - Date.now() / 1000,

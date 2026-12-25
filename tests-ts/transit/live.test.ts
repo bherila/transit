@@ -53,6 +53,19 @@ describe('live times', () => {
     stop();
   });
 
+  it('keeps a stale stop response stale even when a newer rail response arrives', async () => {
+    const older = { ...live, updated: { SF: NOW - 600, BA: null } };
+    const times = new LiveTimes('test', async (path) => path.includes('/live?') ? older : answers(path));
+    times.watch(['SF:near'], []);
+    const stop = times.start();
+    await settle();
+    stop();
+
+    for (const read of [times, new LiveTimes('test')]) {
+      expect(read.get().updated).toEqual({ SF: NOW - 600, BA: NOW - 20 });
+    }
+  });
+
   it('keeps trying on its own, because phones often do not say they are back online', async () => {
     let calls = 0;
     const times = new LiveTimes('test', async (path) => {
