@@ -1,7 +1,7 @@
 name: Deploy to Production
 
 # Off until the repository opts in: the deploy job runs only when the DEPLOY_ENABLED
-# repository variable is 'true', so the template itself never deploys. Setup, required
+# repository variable is 'true', so a copy of the repository never deploys. Setup, required
 # secrets and variables: .github/workflows/README.md.
 
 on:
@@ -103,7 +103,7 @@ jobs:
       #
       # Production is a dedicated account on a plain Linux host (`host-profile: linux`):
       # nginx in front of the account's own PHP-FPM pool, the system PHP CLI, and the
-      # host's own crontab running the scheduler and queue worker. Nothing touches
+      # host's own crontab running the scheduler. Nothing touches
       # public/.htaccess. Layout and setup: .github/workflows/README.md.
       #
       # Atomic, stable-directory releases: the application path stays a real directory, the
@@ -176,7 +176,7 @@ jobs:
             APP_ENV=production
             APP_DEBUG=false
             DB_HOST=127.0.0.1
-          # Waits for the old release's queue worker and scheduled commands to finish
+          # Waits for the old release's scheduled commands to finish
           # before the database changes.
           quiesce-script: scripts/deploy/quiesce-workers.sh
           # nginx runs as its own user and reads the account's files only through ACLs. A
@@ -184,7 +184,7 @@ jobs:
           # public/index.php and every request would fail; this grants them while the
           # release is still in maintenance.
           post-activate-script: scripts/deploy/grant-web-server-read.sh
-          # Cron: the host's crontab owns the scheduler and queue worker lines, which call a
+          # Cron: the host's crontab owns the scheduler line, which calls a
           # wrapper that does nothing unless this marker file exists. The action never writes
           # the crontab; it removes the marker before quiescing and puts the original back
           # after a healthy `up`. It never creates an absent marker, so a deploy cannot

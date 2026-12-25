@@ -24,7 +24,7 @@ final class DeployWorkflowTest extends TestCase
         $this->workflow = $workflow;
     }
 
-    public function test_the_template_never_deploys_until_a_repository_opts_in(): void
+    public function test_it_never_deploys_until_a_repository_opts_in(): void
     {
         $deploy = $this->job('deploy');
 

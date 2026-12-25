@@ -3,21 +3,26 @@
 A phone-first web app that lists the transit routes nearest to you, sorted by distance, with
 live arrivals for each. It starts with the San Francisco Bay Area: Muni, BART and Caltrain.
 
-**Status:** being built. Nothing here is ready to use yet.
-
-## What it will do
-
-- List nearby routes with the next arrivals in each direction, and lead with one you can
-  still walk to in time.
-- Keep pinned lines in one place, with their status wherever you are.
-- Detect your region, with room for more regions later.
-- Work without an account. Signing in only keeps pins in step across devices.
+- Lists nearby lines with the next arrivals in each direction, and leads with one you can still
+  walk to in time.
+- Keeps pinned lines in one place, with how they are running wherever you are.
+- Detects your region, with room for more regions later.
+- Keeps working without a connection, showing the latest saved times and when they were saved.
+- Installs from the browser, and follows the device's light or dark setting.
+- Works without an account. Signing in only keeps pins in step across devices.
 
 ## How it works
 
-A scheduled job fetches each agency's live feed about once a minute and caches the result, so
-phones never call the agencies directly. Timetable data (stops, routes and trips) is imported
-from the agencies' published GTFS files.
+Timetables (stops, lines and trips) are imported from the agencies' published GTFS files by
+`transit:import`. The scheduler runs `transit:refresh` every 30 seconds, which reads the
+GTFS-realtime feeds that are due and caches the result. Phones only read that copy, so the
+number of requests to the agencies does not depend on how many people use the app, and it
+drops to a trickle when nobody does.
+
+The phone downloads its region's stops once and works out what is nearby itself. Your location
+is never sent to the server.
+
+Regions, agencies, feeds and how often each is read are in `config/transit.php`.
 
 Bay Area data is provided by [511.org](https://511.org). This project is not affiliated with
 511.org or any transit agency.
@@ -25,9 +30,7 @@ Bay Area data is provided by [511.org](https://511.org). This project is not aff
 ## Tech Stack
 
 - **Backend**: Laravel 13 on PHP ^8.5
-- **Frontend**: React 19 with TypeScript
-- **UI Components**: shadcn-style components backed by Base UI primitives
-- **Styling**: Tailwind CSS v4
+- **Frontend**: React 19 with TypeScript and plain CSS
 - **Build**: Vite
 - **Database**: SQLite by default for development and tests
 - **Package manager**: pnpm for JavaScript dependencies
@@ -70,10 +73,18 @@ Bay Area data is provided by [511.org](https://511.org). This project is not aff
    php artisan migrate --database=sqlite --no-interaction
    ```
 
-   Do not run migrations against MySQL or another shared database from this
-   template. Tests are configured separately to use SQLite in-memory.
+   Tests are configured separately to use SQLite in-memory.
 
-5. **Build assets when needed**
+5. **Load the timetables and live times**
+
+   Request a free token at [511.org](https://511.org/open-data/token), set
+   `TRANSIT_511_API_KEY` in `.env`, then:
+   ```bash
+   php artisan transit:import
+   php artisan transit:refresh
+   ```
+
+6. **Build assets when needed**
    ```bash
    pnpm run build
    ```
@@ -95,11 +106,12 @@ pnpm run dev
 
 ## Project Structure
 
-- `app/` - Laravel application code
-- `database/migrations/` - SQLite-compatible migrations
-- `resources/js/` - React and TypeScript source
-- `resources/js/components/ui/` - shadcn-style UI components
-- `resources/css/` - Tailwind CSS entry point
+- `app/Transit/` - feeds, timetable import, caching and what the phone is sent
+- `config/transit.php` - regions and agencies
+- `resources/js/transit/` - the app: `nearby.ts`, `live.ts`, `status.ts`, `account.ts`, and `ui/`
+- `resources/css/nearby.css` - its styles
+- `public/sw.js` - opens the app without a connection
+- `tests-ts/` - Jest tests
 - `tests/` - PHPUnit feature and unit tests
 
 ## Validation
@@ -132,48 +144,11 @@ Tests always use SQLite in-memory. This is enforced in two places:
 This prevents tests from accidentally running against a persistent or shared
 database.
 
-## Writing Tests
-
-**Feature Tests** (tests that need the Laravel application):
-
-```php
-namespace Tests\Feature;
-
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\TestCase;
-
-class MyFeatureTest extends TestCase
-{
-    use RefreshDatabase;
-
-    public function test_something(): void
-    {
-        // Your test code here
-    }
-}
-```
-
-**Unit Tests** (pure PHP tests without Laravel):
-
-```php
-namespace Tests\Unit;
-
-use PHPUnit\Framework\TestCase;
-
-class MyUnitTest extends TestCase
-{
-    public function test_something(): void
-    {
-        // Your test code here
-    }
-}
-```
-
 ## Secrets
 
-**No real secret value belongs in this repository.** This template is copied into every
-new site, so anything committed here propagates by construction — and git history cannot
-be retracted, which means a mistake is permanent even after a later commit deletes it.
+**No real secret value belongs in this repository.** The repository is
+public and git history cannot be retracted, so a mistake is permanent even after a later
+commit deletes it.
 
 - `.env.example` is tracked and holds **placeholders only**.
 - The real `.env` is untracked, lives on the server, and is excluded from the deploy
@@ -196,13 +171,12 @@ Two values deserve specific care:
 
 ## Deployment
 
-`.github/workflows/deploy.yml` deploys to a cPanel account on every push to `main`, after
-the test job passes, using the shared atomic deploy action. It is **off until you opt in**
-with the `DEPLOY_ENABLED` variable, so the template itself never deploys.
+`.github/workflows/deploy.yml` deploys to a Linux host on every push to `main`, after the test
+job passes, using the shared atomic deploy action. It is **off until you opt in** with the
+`DEPLOY_ENABLED` variable.
 
 [.github/workflows/README.md](.github/workflows/README.md) covers the one-time setup, the
-secrets and variables, the `.env` keys a deploy requires, and the scheduler and queue worker
-cron lines the action installs. Two rules worth knowing up front:
+secrets and variables, the `.env` keys a deploy requires, and the host's cron. Two rules worth knowing up front:
 
 - **Migrations must be safe under the previous release.** They run before the new release
   is selected, and a failure leaves the old release in maintenance. Add defaulted columns;
@@ -212,4 +186,4 @@ cron lines the action installs. Two rules worth knowing up front:
 
 ## License
 
-Private - All rights reserved
+All rights reserved.

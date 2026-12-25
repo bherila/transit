@@ -12,7 +12,7 @@ use Tests\TestCase;
 
 /**
  * Sign-in through the identity provider, against a faked provider. The account rules are the
- * package's (SubjectBoundAccounts); these tests pin the ones this template relies on.
+ * package's (SubjectBoundAccounts); these tests pin the ones this application relies on.
  */
 final class OAuthSignInTest extends TestCase
 {

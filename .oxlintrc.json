@@ -29,9 +29,7 @@
     "**/bootstrap/cache/**",
     "**/uc-plugin/**",
     "**/shopify_theme/**",
-    "postcss.config.js",
-    "vite.config.ts",
-    "tailwind.config.ts"
+    "vite.config.ts"
   ],
   "rules": {
     "react/react-in-jsx-scope": "off",

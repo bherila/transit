@@ -1,6 +1,6 @@
 # Testing — Agent Requirements
 
-Routine validation checks for AI coding agents in this template.
+Routine validation checks for AI coding agents in this repository.
 
 ## Frontend gate
 

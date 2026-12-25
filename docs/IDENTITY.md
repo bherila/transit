@@ -1,8 +1,8 @@
 # Identity: signing in through the identity provider
 
-Applications built from this template do not keep passwords. People sign in at a standalone
+Signing in is optional, and this application keeps no passwords. People sign in at a standalone
 identity provider (OAuth 2.0 authorization code with S256 PKCE), and the application is a
-relying party through `bherila/auth-laravel`. The template already has the wiring:
+relying party through `bherila/auth-laravel`. The wiring:
 
 | Piece | Where |
 |---|---|
@@ -85,7 +85,7 @@ php artisan oauth:bind-subject <user-id> <subject>
 ### Gating accounts
 
 `User::canLogin()` is asked on every sign-in, after the account is resolved and before the
-session starts. The template refuses accounts with `disabled_at` set, with a 403. Add any
+session starts. The application refuses accounts with `disabled_at` set, with a 403. Add any
 other application rule there (approval, age, a ban), not in the controller. The same rule
 governs OAuth credentials: `App\Support\UserCredentialOwnerPolicy` binds the package's
 `CredentialOwnerPolicy` to `canLogin()`, because the package default only knows `is_disabled`.

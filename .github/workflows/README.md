@@ -30,16 +30,16 @@
   refuses an `.env` whose `DB_HOST` is anything other than `127.0.0.1`.
 - Production configuration is a server-owned file, `DEPLOY_ENV_SOURCE`, copied into each
   release as `.env`. It is never stored in GitHub.
-- The **scheduler and queue worker** are lines in the account's own crontab, installed with
-  the host. Each calls a host wrapper that does nothing unless the cron gate marker exists.
+- The **scheduler** is a line in the account's own crontab, installed with
+  the host. It calls a host wrapper that does nothing unless the cron gate marker exists.
 
 ### What a deploy does
 
 1. Uploads a candidate release beside the live one (`atomic`, `stable-directory`: the
    application path stays a real directory, and `storage/` is shared by every release).
 2. Removes the cron gate marker, puts the old release in maintenance, and runs
-   `scripts/deploy/quiesce-workers.sh`, which waits for the old queue worker and scheduled
-   commands to exit.
+   `scripts/deploy/quiesce-workers.sh`, which waits for scheduled commands of the old
+   release to exit.
 3. Installs `.env`, checks the required keys and `env-assert`, runs `migrate --force`, and
    caches config (Artisan under a 2G memory limit).
 4. Selects the candidate, then runs `scripts/deploy/grant-web-server-read.sh` while still in
@@ -58,10 +58,8 @@ they replace: add defaulted columns; drop or rename only in a later release.
 
 ### The cron gate marker
 
-The account crontab holds two lines, tagged `# JOB:<DEPLOY_DIR>-scheduler` and
-`# JOB:<DEPLOY_DIR>-queue-worker`, each calling a host wrapper that runs `schedule:run` or
-`queue:work --stop-when-empty --max-time=50` only while `~/.config/transit/cron-enabled`
-exists. The deploy never writes the crontab (`install-cron: false`); it controls cron only
+The account crontab holds one line, tagged `# JOB:<DEPLOY_DIR>-scheduler`, calling a host wrapper
+that runs `schedule:run` only while `~/.config/transit/cron-enabled` exists. The deploy never writes the crontab (`install-cron: false`); it controls cron only
 through that marker (`cron-gate-file`):
 
 - **Pause:** the marker is removed before quiescing.

@@ -1,19 +1,15 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{{ config('app.name') }}</title>
-    <meta name="color-scheme" content="dark light">
-    @vite('resources/css/app.css')
-    @stack('head')
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#14181B">
+    <link rel="icon" href="/icons/icon-192.png" type="image/png">
+    @vite('resources/css/nearby.css')
   </head>
-  <body class="min-h-screen flex flex-col">
-    <main class="flex-1 px-4 py-6 sm:px-6 lg:px-8">
-      @yield('content')
-    </main>
-
-    @stack('scripts')
+  <body>
+    @yield('content')
   </body>
 </html>
