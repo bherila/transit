@@ -7,12 +7,7 @@ import path from 'path';
 export default defineConfig({
   plugins: [
     laravel({
-            input: [
-                'resources/css/app.css',
-                'resources/js/app.jsx',
-                'resources/js/home.tsx',
-                'resources/js/navbar.tsx',
-            ],
+            input: ['resources/css/app.css', 'resources/css/nearby.css', 'resources/js/nearby.tsx'],
       refresh: true,
     }),
     react(),

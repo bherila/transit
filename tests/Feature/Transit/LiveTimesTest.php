@@ -89,6 +89,8 @@ final class LiveTimesTest extends TestCase
                 Fixtures::alert('Over', [['agency' => 'SF', 'route' => 'J']], 1, self::NOW - 900, self::NOW - 60),
                 Fixtures::alert('30-minute delays', [['agency' => 'BA']]),
                 Fixtures::alert('Another agency', [['agency' => 'AC']]),
+                Fixtures::alert('Visit SFMTA.com/Elevators for subway elevator info', [['route' => 'SF:J']]),
+                Fixtures::alert('For weather-related service impacts, visit: SFMTA.com/Weather', [['route' => 'SF:J']]),
             ],
         );
 

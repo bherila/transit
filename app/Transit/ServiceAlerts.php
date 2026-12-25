@@ -17,6 +17,9 @@ final class ServiceAlerts
     /** GTFS effects that change whether or when a line runs: none, reduced, delayed. */
     private const SEVERE_EFFECTS = [1, 2, 3];
 
+    /** Standing notices that only point at a web page, such as "Visit example.com/elevators for info". */
+    private const POINTER = '/\bvisit:?\s+\S+\.(com|org|gov)\b/i';
+
     public static function store(Region $region, RealtimeFeed $feed): int
     {
         $alerts = [];
@@ -44,6 +47,9 @@ final class ServiceAlerts
 
             $title = self::clean($alert['header']);
             $text = self::clean($alert['description']);
+            if (! in_array($alert['effect'], self::SEVERE_EFFECTS, true) && mb_strlen($title) < 90 && preg_match(self::POINTER, $title) === 1) {
+                continue;
+            }
 
             foreach (array_keys($lines) as $agency) {
                 $alerts[] = [

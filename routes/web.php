@@ -4,10 +4,8 @@ use App\Http\Controllers\Auth\OAuthLoginController;
 use App\Http\Middleware\RequireConfiguredSignIn;
 use Illuminate\Support\Facades\Route;
 
-// Home page
-Route::get('/', function () {
-    return view('welcome');
-});
+// The app: one page, the same for everyone.
+Route::view('/', 'app');
 
 // Sign-in through the identity provider. The routes answer 404 until the application has a
 // client there (OAUTH_* in .env); docs/IDENTITY.md.

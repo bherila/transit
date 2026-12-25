@@ -31,6 +31,8 @@ const RAIL_METERS = 2400;
 /** The closest stop may be one where a line only ends, so its next closest is asked for too. */
 const CHOICES = 2;
 export const MOST_STOPS = 80;
+/** Later than this is tonight's owl bus, not something nearby to wait for. */
+const AHEAD_SECONDS = 90 * 60;
 
 export const lineId = (line: Line): string => `${line.agency}:${line.code}`;
 
@@ -79,7 +81,7 @@ export function nearbyLines(index: RegionIndex, closest: [number, Choice[]][], a
 
     for (const choice of choices) {
       const times = (arrivals[choice.stopId] ?? [])
-        .filter(([code, way, , time]) => code === line.code && way === direction && time >= now - 15)
+        .filter(([code, way, , time]) => code === line.code && way === direction && time >= now - 15 && time <= now + AHEAD_SECONDS)
         .map(([, , headsign, time, trip]) => ({ time, trip, headsign }));
       if (times.length === 0) continue;
 

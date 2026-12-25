@@ -46,6 +46,10 @@ describe('nearby lines', () => {
     expect(nearbyLines(index, closestStops(index, at), saved, NOW + 900)).toEqual([]);
   });
 
+  it('leaves out a line whose next one is hours away', () => {
+    expect(near({ 'SF:near': [arrival('14', 0, 118)] })).toEqual([]);
+  });
+
   it('groups by walking time without losing a line', () => {
     const lines = near({ 'SF:near': [arrival('14', 0, 5)], 'SF:next': [arrival('14', 1, 5)], 'SF:tram': [arrival('J', 0, 30)] });
     const groups = byWalk(lines);
