@@ -77,3 +77,24 @@ void test('outside the region, choose to explore it anyway', async (t) => {
   await button('Look around the Test Valley').click();
   await button(/Central. Change place/).waitFor();
 });
+
+void test('overlapping shell updates keep the current and previous builds, even after a failed update', async (t) => {
+  const { page, context } = await visit(t);
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  const worker = context.serviceWorkers()[0];
+  const result = await worker.evaluate(async () => {
+    const cache = await caches.open('nearby-shell-1');
+    const update = (id) => self.keepShell(new Response(`<script src="/build/${id}.js"></script>`));
+
+    await update('first');
+    await Promise.all([update('second'), update('third')]);
+    await update('missing').catch(() => undefined);
+
+    return {
+      page: await (await cache.match('/')).text(),
+      scripts: (await cache.keys()).map(({ url }) => new URL(url).pathname).filter((path) => path.startsWith('/build/') && path.endsWith('.js')).sort(),
+    };
+  });
+  assert.match(result.page, /third\.js/);
+  assert.deepEqual(result.scripts, ['/build/second.js', '/build/third.js']);
+});
