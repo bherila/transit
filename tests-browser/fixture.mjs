@@ -47,10 +47,12 @@ const types = {
 export async function serve(t) {
   const manifest = JSON.parse(readFileSync('public/build/manifest.json', 'utf8'));
   const html = readFileSync('resources/views/app.blade.php', 'utf8')
+    .replace(/\{\{--[\s\S]*?--\}\}/g, '')
+    .replaceAll("{{ config('app.name') }}", 'Nearby')
     .replace('@viteReactRefresh', '')
     .replace(/@vite\(.*\)/, `<link rel="stylesheet" href="/build/${manifest['resources/css/nearby.css'].file}">
       <script type="module" src="/build/${manifest['resources/js/nearby.tsx'].file}"></script>`);
-  const files = new Map(['/sw.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/apple-touch-icon.png',
+  const files = new Map(['/sw.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png',
     ...Object.values(manifest).map(({ file }) => '/build/' + file),
   ].map((path) => [path, readFileSync('public' + path)]));
 

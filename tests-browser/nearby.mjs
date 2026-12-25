@@ -5,12 +5,12 @@ import { chromium } from 'playwright-core';
 
 import { serve } from './fixture.mjs';
 
-async function visit(t, { latitude = 0, accuracy = 10 } = {}) {
+async function visit(t, { latitude = 0, accuracy = 10, welcome = false, userAgent } = {}) {
   const { origin, state } = await serve(t);
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const context = await browser.newContext({
-    viewport: { width: 390, height: 844 }, permissions: ['geolocation'],
+    userAgent, viewport: { width: 390, height: 844 }, permissions: ['geolocation'],
     geolocation: { latitude, longitude: 0, accuracy },
   });
   const errors = [];
@@ -26,7 +26,7 @@ async function visit(t, { latitude = 0, accuracy = 10 } = {}) {
   const button = (name) => page.getByRole('button', { name });
   await page.clock.install();
   await page.goto(origin);
-  await button('Use my location').click();
+  if (!welcome) await button('Use my location').click();
 
   return { page, context, state, button };
 }
@@ -53,7 +53,7 @@ void test('nearby, switch direction, pin, reopen offline and refresh when online
   await button(/To Lake.*Library.*\d+:\d\d/).waitFor();
   await button('Pinned').click();
   await page.getByRole('listitem').getByText('7', { exact: true }).waitFor();
-  await button('All').click();
+  await button(/^All$/).click();
 
   state.minutes = 24;
   await context.setOffline(false);
@@ -76,4 +76,43 @@ void test('outside the region, choose to explore it anyway', async (t) => {
   await page.getByRole('heading', { name: 'No live times here yet' }).waitFor();
   await button('Look around the Test Valley').click();
   await button(/Central. Change place/).waitFor();
+});
+
+void test('explore sample times, install help and a place without requesting location', async (t) => {
+  const { page, button } = await visit(t, { welcome: true, userAgent: 'iPhone AppleWebKit Safari' });
+  assert.equal(await page.title(), 'Nearby');
+  const counts = page.locator('.demo-board .count');
+  await button('10 min').waitFor();
+  assert.deepEqual(await counts.allTextContents(), ['7 min', '6 min', '8 min']);
+  await button('10 min').click();
+  assert.deepEqual(await counts.allTextContents(), ['16 min', '13 min', '14 min']);
+  await button('Install Nearby').click();
+  const help = page.getByRole('dialog', { name: 'Install Nearby' });
+  await help.getByText('Add to Home Screen').waitFor();
+  await page.keyboard.press('Escape');
+  await button('Pick a place').click();
+  await page.getByRole('dialog').getByRole('button', { name: /Central/ }).click();
+  await button(/Central. Change place/).waitFor();
+  await page.reload();
+  await button(/Central. Change place/).waitFor();
+  assert.equal(await button('Pick a place').isVisible(), false);
+  await button('Install Nearby').waitFor();
+});
+
+void test('an install offer survives switching screens and uses the original click', async (t) => {
+  const { page, button } = await visit(t, { welcome: true });
+  await button('Use my location').waitFor();
+  await page.evaluate(() => {
+    const prompt = () => {
+      document.body.dataset.activation = String(navigator.userActivation.isActive);
+
+      return Promise.resolve({ outcome: 'accepted' });
+    };
+    window.dispatchEvent(Object.assign(new Event('beforeinstallprompt'), { prompt }));
+  });
+  await button('Use my location').click();
+  await button(/Near Market/).waitFor();
+  await button('Install Nearby').click();
+  await button('Install Nearby').waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('body').getAttribute('data-activation'), 'true');
 });

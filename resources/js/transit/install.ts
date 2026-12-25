@@ -1,14 +1,14 @@
-import { load, save } from './saved';
+type Choice = { outcome: 'accepted' | 'dismissed' };
 
-/** Chrome and Edge fire this when the app can be installed; it is not in TypeScript's types. */
+/** A native install offer expires after one user gesture. */
 interface InstallPrompt extends Event {
-  prompt: () => Promise<{ outcome: 'accepted' | 'dismissed' }>;
+  prompt: () => Promise<Choice | void>;
+  userChoice?: Promise<Choice>;
 }
 
-export type InstallOffer = { kind: 'none' } | { kind: 'button'; install: () => void } | { kind: 'iphone' };
+export type InstallOffer = { kind: 'help' | 'pending' | 'installed' } | { kind: 'button'; install: () => void };
 
-const NONE: InstallOffer = { kind: 'none' };
-let offer: InstallOffer = NONE;
+let offer: InstallOffer = { kind: 'help' };
 const listeners = new Set<() => void>();
 
 function set(next: InstallOffer): void {
@@ -17,32 +17,44 @@ function set(next: InstallOffer): void {
 }
 
 export function isInstalled(): boolean {
-  return matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+  return window.matchMedia?.('(display-mode: standalone)').matches === true || (navigator as { standalone?: boolean }).standalone === true;
 }
 
-/** iPads say they are Macs, but no Mac has a touch screen. */
 export const isAppleMobile = (agent = navigator.userAgent, touches = navigator.maxTouchPoints): boolean => /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && touches > 1);
 
-/** Call once, before the page renders: the browser may offer to install at any moment. */
+/** Called before mounting React so an early offer survives navigation inside the app. */
 export function watchInstall(): void {
-  if (isInstalled() || load<boolean>('install-dismissed') === true) return;
-
-  if (isAppleMobile()) {
-    set({ kind: 'iphone' });
+  if (isInstalled()) {
+    set({ kind: 'installed' });
 
     return;
   }
 
   window.addEventListener('beforeinstallprompt', (event) => {
+    if (offer.kind === 'installed') return;
     event.preventDefault();
-    set({ kind: 'button', install: () => void (event as InstallPrompt).prompt().finally(() => set(NONE)) });
+    const available: InstallOffer = { kind: 'button', install: () => {
+      if (offer !== available) return;
+      const pending: InstallOffer = { kind: 'pending' };
+      set(pending);
+      // Stay in the click handler. A deferred prompt loses user activation.
+      void showPrompt(event as InstallPrompt).then((accepted) => {
+        if (offer === pending) set({ kind: accepted ? 'installed' : 'help' });
+      });
+    } };
+    set(available);
   });
-  window.addEventListener('appinstalled', () => set(NONE));
+  window.addEventListener('appinstalled', () => set({ kind: 'installed' }));
 }
 
-export function dismissInstall(): void {
-  save('install-dismissed', true);
-  set(NONE);
+async function showPrompt(event: InstallPrompt): Promise<boolean> {
+  try {
+    const choice = await event.prompt() ?? await event.userChoice;
+
+    return choice?.outcome === 'accepted';
+  } catch {
+    return false;
+  }
 }
 
 export const installOffer = {
