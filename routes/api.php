@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\ScheduleController;
 use App\Http\Controllers\Api\TransitController;
 use App\Transit\Region;
 use Illuminate\Support\Facades\Route;
@@ -14,6 +15,7 @@ Route::middleware('throttle:transit')->group(function (): void {
         Region::all(),
     )), 'planned' => config('transit.planned')]));
 
+    Route::get('regions/{region}/schedule', ScheduleController::class);
     Route::controller(TransitController::class)->prefix('regions/{region}')->group(function (): void {
         Route::get('index', 'index');
         Route::get('live', 'live');

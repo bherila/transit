@@ -1,7 +1,9 @@
 import { clock } from '../clock';
 import { distanceText } from '../geo';
+import { lineLabel } from '../lines';
 import type { Leg, NearbyLine } from '../nearby';
 import { byWalk, legToShow, minutesUntil } from '../nearby';
+import { scheduleText } from '../schedule';
 import type { Direction } from '../types';
 import { Badge } from './Badge';
 import { Icon } from './Icon';
@@ -35,7 +37,7 @@ export function NearbyList({ lines, agencies, now, timezone, clocks, ways, onWay
               <span className="card-line"><Badge line={line} /><small>{agencies[line.agency]}</small></span>
               <LegButton leg={leg} now={now} timezone={timezone} clocks={clocks(line.agency)} onOpen={() => onOpen(id, leg.direction)} />
               {other !== undefined && (
-                <button type="button" className="swap" aria-label={`${line.code}: show the other direction, to ${other.headsign}`} onClick={() => onWay(id, other.direction)}><Icon name="swap" /></button>
+                <button type="button" className="swap" aria-label={`${lineLabel(line)}: show the other direction, to ${other.headsign}`} onClick={() => onWay(id, other.direction)}><Icon name="swap" /></button>
               )}
             </li>
           );
@@ -73,7 +75,7 @@ function LegButton({ leg, now, timezone, clocks, onOpen }: LegButtonProps) {
           {missed !== undefined && `. Too far for the ${tooFar(missed.time)}`}
         </small>
       </span>
-      {lead === undefined ? <span className="leg-none">None coming</span> : (
+      {lead === undefined ? <span className="leg-none">{scheduleText(leg.scheduled, now, timezone)}</span> : (
         <span className="leg-times">
           <Countdown time={lead.time} now={now} timezone={timezone} clocks={clocks} />
           <small>{later.length > 0 ? `then ${later.map(({ time }) => short(time)).join(', ')}` : 'last one listed'}</small>

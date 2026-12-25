@@ -1,3 +1,4 @@
+import { canonical } from './lines';
 import { load, save } from './saved';
 
 export type Pins = Record<string, string[]>;
@@ -61,7 +62,7 @@ export class PinStore {
   };
 
   toggle(region: string, line: string): void {
-    const mine = this.state.pins[region] ?? [];
+    const mine = [...new Set((this.state.pins[region] ?? []).map(canonical))];
     if (!mine.includes(line) && mine.length >= MOST_PINS) {
       this.set({ notice: `You can pin up to ${MOST_PINS} lines. Unpin one to add this.` });
 

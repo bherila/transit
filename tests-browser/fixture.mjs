@@ -27,6 +27,7 @@ function answers(minutes) {
     '/account': { user: null, pins: {}, sign_in_url: null, csrf: '' },
     '/api/regions': { regions: [region], planned: [] },
     '/api/regions/test/index': index,
+    '/api/regions/test/schedule': { days: { day: [now - 3600] }, stops: { 'CT:c': [['CT:R', 0, 'day', [3000, 4200]]] } },
     '/api/regions/test/rail': { ...feed, trips: {} },
     '/api/regions/test/live': {
       ...feed,
@@ -55,6 +56,8 @@ export async function serve(t) {
   const files = new Map(['/sw.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png',
     ...Object.values(manifest).map(({ file }) => '/build/' + file),
   ].map((path) => [path, readFileSync('public' + path)]));
+
+  for (const revision of ['first', 'second', 'third']) files.set(`/build/${revision}.js`, Buffer.from(''));
 
   const state = { minutes: 12 };
   const server = createServer((req, res) => {

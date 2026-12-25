@@ -1,4 +1,7 @@
 import { meters, walkMinutes } from './geo';
+import { canonical } from './lines';
+import type { Departures, Schedule } from './schedule';
+import { scheduled } from './schedule';
 import type { Arrival, Direction, Line, Position, RegionIndex, TripRow } from './types';
 
 /** Arrivals by "<agency>:<stop>", in time order. */
@@ -15,6 +18,7 @@ export interface Leg {
   times: { time: number; trip: string; headsign: string }[];
   /** The first arrival the person can still walk to, as a position in `times`. */
   lead: number;
+  scheduled?: Departures;
 }
 
 export interface NearbyLine {
@@ -72,7 +76,7 @@ export function stopsToAsk(closest: [number, Choice[]][]): string[] {
 }
 
 /** The lines near a place, closest first, with whatever is coming. */
-export function nearbyLines(index: RegionIndex, closest: [number, Choice[]][], arrivals: Arrivals, now: number): NearbyLine[] {
+export function nearbyLines(index: RegionIndex, closest: [number, Choice[]][], arrivals: Arrivals, now: number, schedule: Schedule | null = null): NearbyLine[] {
   const lines = new Map<string, NearbyLine>();
 
   for (const [key, choices] of closest) {
@@ -83,10 +87,13 @@ export function nearbyLines(index: RegionIndex, closest: [number, Choice[]][], a
     const options = choices.map((choice) => ({
       choice,
       times: (arrivals[choice.stopId] ?? [])
-        .filter(([code, way, , time]) => code === line.code && way === direction && time >= now - 15)
+        .filter(([code, way, , time]) => way === direction && (code === line.code || canonical(`${line.agency}:${code}`) === lineId(line)) && time >= now - 15)
         .map(([, , headsign, time, trip]) => ({ time, trip, headsign })),
     }));
-    const option = options.find(({ times }) => times.length > 0) ?? options[0];
+    const id = lineId(line);
+    const live = options.find(({ times }) => times.length > 0);
+    const departures = (choice: Choice) => scheduled(schedule, id, direction, choice.stopId, now);
+    const option = live ?? options.find(({ choice }) => departures(choice)?.next !== undefined) ?? options.find(({ choice }) => departures(choice)) ?? options[0];
     if (option !== undefined) {
       const { choice, times } = option;
       const walk = walkMinutes(choice.distance);
@@ -94,7 +101,8 @@ export function nearbyLines(index: RegionIndex, closest: [number, Choice[]][], a
       const lead = Math.max(0, reachable);
       const leg: Leg = { ...choice, direction, walk, times, lead, headsign: times[lead]?.headsign ?? line.headsigns[direction] ?? line.name };
 
-      const id = lineId(line);
+      const timetable = live ? undefined : departures(choice);
+      if (timetable) leg.scheduled = timetable;
       const entry = lines.get(id) ?? { id, line, distance: choice.distance, walk, legs: [] };
       entry.legs.push(leg);
       if (choice.distance < entry.distance) {

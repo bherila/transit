@@ -48,6 +48,12 @@ final class RealtimeFeedTest extends TestCase
         }
     }
 
+    public function test_a_blank_success_response_is_not_an_empty_timetable(): void
+    {
+        $this->expectException(UnexpectedValueException::class);
+        RealtimeFeed::decode('');
+    }
+
     public function test_an_error_page_is_refused(): void
     {
         $this->expectException(UnexpectedValueException::class);

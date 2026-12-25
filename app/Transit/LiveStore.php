@@ -3,6 +3,7 @@
 namespace App\Transit;
 
 use Illuminate\Support\Facades\Cache;
+use UnexpectedValueException;
 
 /**
  * The latest arrivals from each agency, in the cache. A refresh writes a complete new version
@@ -12,11 +13,27 @@ use Illuminate\Support\Facades\Cache;
  *
  * @phpstan-type Arrival array{string, int, string, int, string}
  * @phpstan-type Trip array{trip: string, line: string, direction: int, headsign: string, stops: list<array{string, int}>, ends?: bool}
- * @phpstan-type LineStatus array{trips: int, late: int, worst: int}
+ * @phpstan-type LineStatus array{trips: int, late: int, worst: int, unknown?: bool}
  */
 final class LiveStore
 {
+    public const MAX_CLOCK_SKEW = 300;
+
     private const KEEP_SECONDS = 1200;
+
+    /** @var array<string, array{version: string, updated: int}|null> */
+    private array $versions = [];
+
+    /** Read data and its timestamps from the same versions throughout one response. */
+    public function snapshot(Region $region): self
+    {
+        $snapshot = new self;
+        foreach (array_keys($region->agencies) as $agency) {
+            $snapshot->versions[$agency] = $this->current($agency);
+        }
+
+        return $snapshot;
+    }
 
     /**
      * @param  array<string, list<Arrival>>  $stops  by stop: line, direction, headsign, time, trip
@@ -26,7 +43,7 @@ final class LiveStore
      */
     public function put(string $agency, int $updated, array $stops, array $trips, array $rail, array $status): void
     {
-        $version = dechex((int) (microtime(true) * 1000));
+        $version = bin2hex(random_bytes(8));
         $values = ["transit:live:$agency:$version:rail" => $rail, "transit:live:$agency:$version:status" => $status];
 
         foreach ($stops as $stop => $arrivals) {
@@ -36,15 +53,31 @@ final class LiveStore
             $values["transit:live:$agency:$version:trip:$id"] = $trip;
         }
 
-        $previous = $this->current($agency)['version'] ?? null;
-        $keys = array_keys($values);
-        $values["transit:live:$agency:$version:keys"] = [$previous, $keys];
-
-        foreach (array_chunk($values, 500, true) as $chunk) {
-            Cache::putMany($chunk, self::KEEP_SECONDS + 60);
+        // A slower, older fetch must never replace a newer one.
+        $lock = Cache::lock("transit:publish:$agency", 10);
+        if (! $lock->get()) {
+            throw new UnexpectedValueException('Another update is being published.');
         }
 
-        Cache::put("transit:live:$agency", ['version' => $version, 'updated' => $updated], self::KEEP_SECONDS);
+        try {
+            $current = Cache::get("transit:live:$agency");
+            if ($current !== null && $updated < $current['updated'] && $current['updated'] <= now()->getTimestamp() + self::MAX_CLOCK_SKEW) {
+                throw new UnexpectedValueException('The feed is older than its last update.');
+            }
+            foreach (array_chunk($values, 500, true) as $chunk) {
+                if (! Cache::putMany($chunk, self::KEEP_SECONDS + 60)) {
+                    throw new UnexpectedValueException('Could not cache a complete update.');
+                }
+            }
+
+            $previous = $current['version'] ?? null;
+            if (! Cache::put("transit:live:$agency:$version:keys", [$previous, array_keys($values)], self::KEEP_SECONDS + 60)
+                || ! Cache::put("transit:live:$agency", ['version' => $version, 'updated' => $updated], self::KEEP_SECONDS)) {
+                throw new UnexpectedValueException('Could not publish the update.');
+            }
+        } finally {
+            $lock->release();
+        }
 
         if ($previous !== null) {
             $this->forgetBefore($agency, $previous);
@@ -124,6 +157,6 @@ final class LiveStore
     /** @return array{version: string, updated: int}|null */
     private function current(string $agency): ?array
     {
-        return Cache::get("transit:live:$agency");
+        return array_key_exists($agency, $this->versions) ? $this->versions[$agency] : Cache::get("transit:live:$agency");
     }
 }

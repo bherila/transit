@@ -55,26 +55,47 @@ async function file(request) {
   return response;
 }
 
-async function keepShell(response) {
+// Two tabs can navigate during a deploy. Never let either prune the other's pending files.
+let pending = Promise.resolve();
+
+function keepShell(response) {
+  const update = pending.then(() => saveShell(response));
+  pending = update.catch(() => undefined);
+
+  return update;
+}
+
+async function saveShell(response) {
   const shell = response ?? (await fetch(PAGE, { cache: 'no-cache' }));
   if (!shell.ok) throw new Error(`The page answered ${shell.status}.`);
   const cache = await caches.open(CACHE);
-  const html = await shell.clone().text();
-  const wanted = new Set([...html.matchAll(/(?:href|src)="([^"]+)"/g)].map((match) => new URL(match[1], self.location.origin)).filter((url) => url.origin === self.location.origin && /^\/(build|icons)\/|^\/manifest/.test(url.pathname)).map((url) => url.pathname));
-
-  // Fonts are named in the stylesheets.
-  for (const path of [...wanted].filter((name) => name.endsWith('.css'))) {
-    const sheet = await keep(cache, path);
-    for (const match of (await sheet.text()).matchAll(/url\(["']?([^"')]+\.woff2)["']?\)/g)) wanted.add(new URL(match[1], new URL(path, self.location.origin)).pathname);
-  }
+  const previous = await cache.match(PAGE);
+  const wanted = await assets(shell.clone(), (path) => keep(cache, path));
   await Promise.all([...wanted].map((path) => keep(cache, path)));
   await cache.put(PAGE, shell);
 
-  // Files from older releases.
+  // A slow navigation may already have served the previous page to another tab.
+  if (previous !== undefined) {
+    for (const path of await assets(previous, (path) => cache.match(path))) wanted.add(path);
+  }
   for (const request of await cache.keys()) {
     const { pathname } = new URL(request.url);
     if (pathname.startsWith('/build/') && !wanted.has(pathname)) await cache.delete(request);
   }
+}
+
+async function assets(shell, stylesheet) {
+  const html = await shell.text();
+  const wanted = new Set([...html.matchAll(/(?:href|src)="([^"]+)"/g)].map((match) => new URL(match[1], self.location.origin)).filter((url) => url.origin === self.location.origin && /^\/(build|icons)\/|^\/manifest/.test(url.pathname)).map((url) => url.pathname));
+
+  // Fonts are named in the stylesheets.
+  for (const path of [...wanted].filter((name) => name.endsWith('.css'))) {
+    const sheet = await stylesheet(path);
+    if (sheet === undefined) continue;
+    for (const match of (await sheet.text()).matchAll(/url\(["']?([^"')]+\.woff2)["']?\)/g)) wanted.add(new URL(match[1], new URL(path, self.location.origin)).pathname);
+  }
+
+  return wanted;
 }
 
 async function keep(cache, path) {

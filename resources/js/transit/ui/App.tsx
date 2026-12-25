@@ -5,12 +5,14 @@ import { ago, clock } from '../clock';
 import { isStale, newest, staleNotice } from '../fresh';
 import { distanceText, regionAt } from '../geo';
 import { isAppleMobile } from '../install';
+import { canonical, displayIndex, lineLabel, lineStatus, sourceIds } from '../lines';
 import { fetchJson, LiveTimes } from '../live';
 import type { Fix } from '../location';
 import { isEarlier, useLocation } from '../location';
 import type { Station } from '../nearby';
 import { closestStops, lineId, nearbyLines, stations as stationsOf, stopsToAsk, worthListing } from '../nearby';
 import { load, save } from '../saved';
+import { useSchedule } from '../schedule';
 import { summarize } from '../status';
 import type { Direction, Region } from '../types';
 import { AccountNote } from './AccountNote';
@@ -53,7 +55,7 @@ function useOpenLine(): [string | null, Direction, (line: string, direction: Dir
   }, []);
   const match = /^#line=([^&]+)&way=([01])$/.exec(hash);
 
-  return [match?.[1] === undefined ? null : decodeURIComponent(match[1]), match?.[2] === '1' ? 1 : 0, (line, direction, replace = false) => {
+  return [match?.[1] === undefined ? null : canonical(decodeURIComponent(match[1])), match?.[2] === '1' ? 1 : 0, (line, direction, replace = false) => {
     const next = `#line=${encodeURIComponent(line)}&way=${direction}`;
     history[replace ? 'replaceState' : 'pushState'](null, '', next);
     setHash(next);
@@ -138,12 +140,14 @@ interface RegionAppProps {
 function RegionApp({ region, device, place, locationState, rough, placesOpen, regionNote, onPlaces, onRegions, onLocation, onPlace }: RegionAppProps) {
   const [times] = useState(() => new LiveTimes(region));
   const live = useSyncExternalStore(times.subscribe, times.get);
-  const { index } = live;
+  const index = useMemo(() => live.index && displayIndex(live.index), [live.index]);
   const account = useSyncExternalStore(pinStore.subscribe, pinStore.get);
-  const pins = account.pins[region] ?? NO_PINS;
+  const rawPins = account.pins[region] ?? NO_PINS;
+  const pins = useMemo(() => [...new Set(rawPins.map(canonical))], [rawPins]);
   const [filter, setFilter] = useState('All');
   const [openLine, direction, open] = useOpenLine();
-  const [ways, setWays] = useSaved<Record<string, Direction>>(`ways:${region}`, {});
+  const [savedWays, setWays] = useSaved<Record<string, Direction>>(`ways:${region}`, {});
+  const ways = { ...Object.fromEntries(Object.entries(savedWays).map(([id, way]) => [canonical(id), way])), ...savedWays };
   const chooseWay = (line: string, way: Direction): void => setWays({ ...ways, [line]: way });
   const now = useNow(live.skew);
 
@@ -163,13 +167,14 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
   const closestFollowed = useMemo(() => (index === null || lat === undefined || lon === undefined ? [] : closestStops(index, { lat, lon }, followed)), [index, lat, lon, followed]);
   // Pinned lines first: they are kept for offline use wherever the person is.
   const stops = useMemo(() => stopsToAsk([...closestFollowed, ...closest]), [closest, closestFollowed]);
-  useEffect(() => times.watch(stops, [...followed]), [times, stops, followed]);
+  const schedule = useSchedule(region, stops, live.online, now);
+  useEffect(() => times.watch(stops, [...followed].flatMap(sourceIds)), [times, stops, followed]);
 
   const railTrips = useMemo(() => new Map<string, TripStops>(Object.entries(live.rail?.trips ?? {}).flatMap(([agency, rows]) => rows.map((row) => [`${agency}:${row[0]}`, row[4]] as const))), [live.rail]);
 
   if (index === null) return <main className="full"><p>{live.online ? 'Getting the stops for your region.' : 'No connection. Nearby needs one the first time it opens, to get the stops for your region.'}</p></main>;
 
-  const lines = nearbyLines(index, closest, live.arrivals, now).filter(worthListing);
+  const lines = nearbyLines(index, closest, live.arrivals, now, schedule).filter(worthListing);
   const agency = Object.entries(index.agencies).find(([, name]) => name === filter)?.[0];
   const onScreen = agency === undefined ? Object.keys(index.agencies) : [agency];
   // Old times are shown as clock times: a countdown would promise more than we know.
@@ -178,7 +183,7 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
   const updated = newest(live, onScreen);
   const savedAt = updated === 0 ? '' : clock(updated, index.timezone);
   const vehicles = (mode: number): string => (mode === BUS ? 'buses' : 'trains');
-  const summaryOf = (id: string, mode: number) => summarize(live.status?.lines[id], vehicles(mode));
+  const summaryOf = (id: string, mode: number) => summarize(lineStatus(live.status?.lines, id), vehicles(mode));
 
   const pinned = pins.flatMap((id): PinnedLine[] => {
     const line = index.lines.find((candidate) => lineId(candidate) === id);
@@ -199,7 +204,7 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
   if (opened !== undefined && openLine !== null) {
     const position = index.lines.indexOf(opened);
     const mine = closestFollowed.filter(([key]) => key >> 1 === position);
-    const legs = nearbyLines(index, mine, live.arrivals, now)[0]?.legs ?? [];
+    const legs = nearbyLines(index, mine, live.arrivals, now, schedule)[0]?.legs ?? [];
 
     return (
       <LineScreen index={index} line={opened} direction={direction} legs={Object.fromEntries(legs.map((leg) => [leg.direction, leg]))}
@@ -238,7 +243,7 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
       <main className="scroll">
         {!isPinned && late.length > 0 && (
           <button type="button" className="trouble" onClick={() => setFilter('Pinned')}>
-            <Icon name="warning" /><span>{late.length === 1 ? `${late[0]?.line.code}: ${late[0]?.summary.head.toLowerCase()}` : `Delays on ${late.length} pinned lines: ${late.map(({ line }) => line.code).join(', ')}`}</span><Icon name="next" size={18} />
+            <Icon name="warning" /><span>{late.length === 1 ? `${late.map(({ line }) => lineLabel(line))[0]}: ${late[0]?.summary.head.toLowerCase()}` : `Delays on ${late.length} pinned lines: ${late.map(({ line }) => lineLabel(line)).join(', ')}`}</span><Icon name="next" size={18} />
           </button>
         )}
         {(locationNotice !== null || (located && rough)) && (

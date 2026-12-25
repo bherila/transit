@@ -43,6 +43,7 @@ final class TimetableImporter
 
         $trips = [];
         $directions = [];
+        $patterns = [];
         $headsigns = [];
         foreach ($this->rows($zip, 'trips.txt') as $row) {
             $line = $lineOfRoute[$row['route_id']] ?? null;
@@ -52,22 +53,52 @@ final class TimetableImporter
 
             $direction = (int) ($row['direction_id'] ?? 0) === 1 ? 1 : 0;
             $headsign = $this->title(trim($row['trip_headsign'] ?? '')) ?: $lines[$line]['name'];
-            $directions[$row['trip_id']] = [$line, $direction];
+            $service = $row['service_id'] ?? '';
+            $directions[$row['trip_id']] = $patterns[$line][$direction][$service] ??= [$line, $direction, $service];
             $trips[] = ['agency' => $agency->key, 'trip' => $row['trip_id'], 'line' => $line, 'direction' => $direction, 'headsign' => $headsign, 'last_stop' => null];
         }
 
+        $calendar = [];
+        foreach ($this->rows($zip, 'calendar.txt', optional: true) as $row) {
+            $calendar[$row['service_id']]['week'] = $row;
+        }
+        foreach ($this->rows($zip, 'calendar_dates.txt', optional: true) as $row) {
+            $calendar[$row['service_id']]['dates'][$row['date']] = $row['exception_type'] === '1';
+        }
+
+        $packedTimes = [];
         $served = [];
         $last = [];
-        foreach ($this->rows($zip, 'stop_times.txt', ['trip_id', 'stop_id', 'stop_sequence']) as $row) {
+        foreach ($this->rows($zip, 'stop_times.txt', ['trip_id', 'stop_id', 'stop_sequence', 'departure_time', 'pickup_type']) as $row) {
             $trip = $directions[$row['trip_id']] ?? null;
             if ($trip !== null) {
                 $served[$row['stop_id']][$trip[0]][$trip[1]] = true;
                 $sequence = (int) ($row['stop_sequence'] ?? 0);
-                if ($sequence >= ($last[$row['trip_id']][0] ?? 0)) {
-                    $last[$row['trip_id']] = [$sequence, $row['stop_id']];
+                // Hold back the highest sequence, even for unsorted trips. Only a stop
+                // with a later stop on that trip can have a boardable departure.
+                $candidate = [$sequence, $row['stop_id'], ($row['pickup_type'] ?? '0') === '1' ? '' : ($row['departure_time'] ?? '')];
+                $previous = $last[$row['trip_id']] ?? null;
+                if ($previous === null || $sequence >= $previous[0]) {
+                    $last[$row['trip_id']] = $candidate;
+                    $candidate = $previous;
+                }
+                if ($candidate !== null && $candidate[2] !== '' && isset($calendar[$trip[2]])) {
+                    $parts = explode(':', $candidate[2]);
+                    if (count($parts) === 3) {
+                        $seconds = (int) $parts[0] * 3600 + (int) $parts[1] * 60 + (int) $parts[2];
+                        // Four bytes per departure while streaming millions of stop times.
+                        $packedTimes[$candidate[1]][$trip[0]][$trip[1]][$trip[2]] ??= '';
+                        $packedTimes[$candidate[1]][$trip[0]][$trip[1]][$trip[2]] .= pack('N', $seconds);
+                    }
                 }
             }
         }
+
+        unset($directions, $patterns);
+        foreach ($trips as &$trip) {
+            $trip['last_stop'] = $last[$trip['trip']][1] ?? null;
+        }
+        unset($trip, $last);
 
         $stops = [];
         $lineStops = [];
@@ -88,14 +119,21 @@ final class TimetableImporter
 
             foreach ($served[$id] as $line => $ways) {
                 foreach (array_keys($ways) as $direction) {
-                    $lineStops[] = ['agency' => $agency->key, 'line' => (string) $line, 'direction' => $direction, 'stop' => $id];
+                    $departures = [];
+                    foreach ($packedTimes[$id][$line][$direction] ?? [] as $service => $packed) {
+                        $offsets = unpack('N*', $packed) ?: [];
+                        sort($offsets, SORT_NUMERIC);
+                        $departures[$service] = $offsets;
+                    }
+                    $lineStops[] = ['agency' => $agency->key, 'line' => (string) $line, 'direction' => $direction, 'stop' => $id, 'departures' => json_encode((object) $departures, JSON_THROW_ON_ERROR)];
                 }
             }
+            unset($packedTimes[$id]);
         }
 
+        unset($served, $packedTimes);
         $names = array_column($stops, 'name', 'stop');
         foreach ($trips as &$trip) {
-            $trip['last_stop'] = $last[$trip['trip']][1] ?? null;
             $name = $names[$trip['last_stop'] ?? ''] ?? null;
             if ($agency->lastStopNames !== null && $name !== null) {
                 $trip['headsign'] = $agency->lastStopNames[$name] ?? $name;
@@ -118,7 +156,7 @@ final class TimetableImporter
             throw new RuntimeException("The {$agency->name} timetable has no lines, stops or trips.");
         }
 
-        DB::transaction(function () use ($agency, $zip, $lines, $stops, $trips, $lineStops): void {
+        DB::transaction(function () use ($agency, $zip, $lines, $stops, $trips, $lineStops, $calendar): void {
             foreach (['transit_lines' => $lines, 'transit_stops' => $stops, 'transit_trips' => $trips, 'transit_line_stops' => $lineStops] as $table => $rows) {
                 DB::table($table)->where('agency', $agency->key)->delete();
                 foreach (array_chunk($rows, self::ROWS_PER_INSERT) as $chunk) {
@@ -128,7 +166,7 @@ final class TimetableImporter
 
             DB::table('transit_imports')->updateOrInsert(
                 ['agency' => $agency->key],
-                ['version' => substr((string) hash_file('sha256', $zip), 0, 16), 'imported_at' => now()],
+                ['calendar' => json_encode($calendar, JSON_THROW_ON_ERROR), 'version' => substr((string) hash_file('sha256', $zip), 0, 16), 'imported_at' => now()],
             );
         });
 
@@ -139,11 +177,17 @@ final class TimetableImporter
      * @param  list<string>|null  $only  the columns to read, for a file with millions of rows
      * @return Generator<int, array<string, string>>
      */
-    private function rows(string $path, string $file, ?array $only = null): Generator
+    private function rows(string $path, string $file, ?array $only = null, bool $optional = false): Generator
     {
         $zip = new ZipArchive;
         if ($zip->open($path) !== true) {
             throw new RuntimeException('The timetable is not a zip file.');
+        }
+
+        if ($optional && $zip->locateName($file) === false) {
+            $zip->close();
+
+            return;
         }
 
         $stream = $zip->getStream($file);
