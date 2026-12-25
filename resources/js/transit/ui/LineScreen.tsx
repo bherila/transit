@@ -25,6 +25,7 @@ interface LineScreenProps {
   clocks: boolean;
   /** Why the line could not be pinned, if it was not. */
   notice: string | null;
+  locationNotice: string | null;
   online: boolean;
   onDirection: (direction: Direction) => void;
   onPin: () => void;
@@ -34,7 +35,7 @@ interface LineScreenProps {
 const SHOWN = 6;
 const ONWARD = 6;
 
-export function LineScreen({ index, line, legs, direction, closest, railTrips, summary, pinned, now, clocks, notice, online, onDirection, onPin, onBack }: LineScreenProps) {
+export function LineScreen({ index, line, legs, direction, closest, railTrips, summary, pinned, now, clocks, notice, locationNotice, online, onDirection, onPin, onBack }: LineScreenProps) {
   const leg = legs[direction];
   const stop = leg ?? closest[direction];
   const times = leg?.times.slice(0, SHOWN) ?? [];
@@ -56,6 +57,7 @@ export function LineScreen({ index, line, legs, direction, closest, railTrips, s
         <button type="button" className="square" aria-label="Pin this line" aria-pressed={pinned} onClick={onPin}><Icon name="pin" size={26} filled={pinned} /></button>
       </header>
       <main className="scroll line-body">
+        {locationNotice !== null && <p className="notice" role="status">{locationNotice}</p>}
         {notice !== null && <p className="notice" role="status">{notice}</p>}
         <div role="group" aria-label="Direction" className="ways">
           {([0, 1] as const).filter((way) => line.headsigns[way] !== undefined).map((way) => (

@@ -189,6 +189,12 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
   }).sort((a, b) => Number(b.summary.bad) - Number(a.summary.bad));
   const late = pinned.filter(({ line, summary }) => summary.bad && !clocks(line.agency));
 
+  const located = place === null && device !== null;
+  const locationFailed = place === null && (locationState === 'denied' || locationState === 'unavailable');
+  const reason = locationState === 'denied' ? 'Location access is off.' : 'Can’t find you right now.';
+  const fallback = located ? 'Using your last known location.' : 'Using the default station for this region.';
+  const locationNotice = locationFailed ? `${reason} ${at === null ? 'Pick a place to see nearby lines.' : fallback}` : null;
+
   const opened = openLine === null ? undefined : index.lines.find((line) => lineId(line) === openLine);
   if (opened !== undefined && openLine !== null) {
     const position = index.lines.indexOf(opened);
@@ -198,7 +204,7 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
     return (
       <LineScreen index={index} line={opened} direction={direction} legs={Object.fromEntries(legs.map((leg) => [leg.direction, leg]))}
         closest={Object.fromEntries(mine.map(([key, choices]) => [key & 1, choices[0]]))} railTrips={railTrips} summary={summaryOf(openLine, opened.mode)}
-        pinned={pins.includes(openLine)} now={now} clocks={clocks(opened.agency)} notice={account.notice} online={live.online} onBack={() => history.back()}
+        pinned={pins.includes(openLine)} now={now} clocks={clocks(opened.agency)} notice={account.notice} locationNotice={locationNotice} online={live.online} onBack={() => history.back()}
         onDirection={(way) => {
           chooseWay(openLine, way);
           open(openLine, way, true);
@@ -209,8 +215,7 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
   const shown = agency === undefined ? lines : lines.filter(({ line }) => line.agency === agency);
   const here = closest[0]?.[1][0]?.stopName ?? null;
   const isPinned = filter === 'Pinned';
-  const located = place === null && device !== null;
-  const title = place?.name ?? (here === null ? index.name : located ? `Near ${here}` : here);
+  const title = place?.name ?? (here === null ? index.name : located && !locationFailed ? `Near ${here}` : here);
   const locating = located && locationState === 'finding' && isEarlier(device, now);
 
   return (
@@ -233,8 +238,13 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
             <Icon name="warning" /><span>{late.length === 1 ? `${late[0]?.line.code}: ${late[0]?.summary.head.toLowerCase()}` : `Delays on ${late.length} pinned lines: ${late.map(({ line }) => line.code).join(', ')}`}</span><Icon name="next" size={18} />
           </button>
         )}
-        {located && rough && (
-          <div className="rough" role="status"><p><strong>Your phone only knows roughly where you are</strong>Within about {distanceText(device.accuracy)}. {isAppleMobile() ? 'For closer results, open Settings, Privacy & Security, Location Services, Safari Websites, and turn on Precise Location.' : 'For closer results, allow precise location for your browser in your phone’s settings.'}</p><button type="button" className="link-button" onClick={() => onPlaces(true)}>Pick a place instead</button></div>
+        {(locationNotice !== null || (located && rough)) && (
+          <div className="rough" role="status">
+            {locationNotice !== null ? <p>{locationNotice}</p> : located && (
+              <p><strong>Your phone only knows roughly where you are</strong>Within about {distanceText(device.accuracy)}. {isAppleMobile() ? 'For closer results, open Settings, Privacy & Security, Location Services, Safari Websites, and turn on Precise Location.' : 'For closer results, allow precise location for your browser in your phone’s settings.'}</p>
+            )}
+            <button type="button" className="link-button" onClick={() => onPlaces(true)}>Pick a place instead</button>
+          </div>
         )}
         <InstallCard />
         {isPinned && account.notice !== null && <p className="notice" role="status">{account.notice}</p>}
