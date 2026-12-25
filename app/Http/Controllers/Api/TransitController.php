@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\LiveTimesRequest;
+use App\Transit\Activity;
+use App\Transit\Agency;
+use App\Transit\FeedRefresher;
 use App\Transit\LiveStore;
 use App\Transit\Region;
 use App\Transit\RegionIndex;
@@ -106,9 +109,13 @@ final class TransitController extends Controller
     /** @param  array<string, mixed>  $data */
     private function answer(Region $region, array $data): JsonResponse
     {
+        Activity::seen();
+
         return response()->json([
             'now' => now()->getTimestamp(),
-            'updated' => array_map(fn ($agency): ?int => $this->live->updated($agency->key), $region->agencies),
+            // Phones ask again just after the server has something new.
+            'next' => min([PHP_INT_MAX, ...array_values(array_map(FeedRefresher::next(...), $region->agencies))]),
+            'updated' => array_map(fn (Agency $agency): ?int => $this->live->updated($agency->key), $region->agencies),
             ...$data,
         ])->header('Cache-Control', 'no-store');
     }

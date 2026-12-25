@@ -20,6 +20,12 @@ return [
         ],
     ],
 
+    // Shown in the region list as not ready yet.
+    'planned' => [
+        ['name' => 'Seattle', 'note' => ''],
+        ['name' => 'New York and New Jersey', 'note' => 'MTA and NJ Transit.'],
+    ],
+
     'regions' => [
         'bay-area' => [
             'name' => 'SF Bay Area',

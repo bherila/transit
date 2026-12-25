@@ -22,7 +22,7 @@ final readonly class FeedRefresher
     /** @return int|null the trips read, or null if the feed was not due */
     public function refresh(Agency $agency): ?int
     {
-        if (! $this->due("transit:due:{$agency->key}", $agency->refreshSeconds)) {
+        if (! $this->due($agency->key, $agency->refreshSeconds)) {
             return null;
         }
 
@@ -31,7 +31,7 @@ final readonly class FeedRefresher
 
     public function refreshAlerts(Region $region): ?int
     {
-        if ($region->alerts === null || ! $this->due("transit:due:alerts:{$region->key}", $region->alerts['refresh_seconds'])) {
+        if ($region->alerts === null || ! $this->due("alerts:{$region->key}", $region->alerts['refresh_seconds'])) {
             return null;
         }
 
@@ -122,9 +122,26 @@ final readonly class FeedRefresher
         return $trips;
     }
 
-    /** Claims the next fetch. The five seconds let a job that runs slightly early still count. */
-    private function due(string $key, int $seconds): bool
+    /** When a feed is next read, for phones to ask just after. */
+    public static function next(Agency $agency): int
     {
-        return Cache::add($key, true, max(1, $seconds - 5));
+        return (int) Cache::get("transit:fetched:{$agency->key}", 0) + Activity::interval($agency->refreshSeconds);
+    }
+
+    /** Claims the next fetch. The five seconds let a job that runs slightly early still count. */
+    private function due(string $feed, int $seconds): bool
+    {
+        $now = now()->getTimestamp();
+        $last = (int) Cache::get("transit:fetched:$feed", 0);
+
+        // The claim stops the schedule and a waking request from reading the same feed at once.
+        if ($now - $last < Activity::interval($seconds) - 5 || ! Cache::add("transit:claim:$feed", true, 20)) {
+            return false;
+        }
+
+        // Recorded before the fetch, so a feed that is down is not asked again any sooner.
+        Cache::put("transit:fetched:$feed", $now, 86400);
+
+        return true;
     }
 }

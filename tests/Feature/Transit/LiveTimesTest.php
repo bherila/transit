@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Transit;
 
+use App\Transit\Activity;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
@@ -139,6 +140,7 @@ final class LiveTimesTest extends TestCase
 
         for ($second = 0; $second < 3600; $second += 30) {
             Carbon::setTestNow(Carbon::createFromTimestamp(self::NOW + $second));
+            Activity::seen();
             Artisan::call('transit:refresh');
         }
         // Leaves room under 511.org's 60 for the one timetable imported in the same hour.
@@ -157,10 +159,38 @@ final class LiveTimesTest extends TestCase
 
         for ($second = 0; $second < 3600; $second += 30) {
             Carbon::setTestNow(Carbon::createFromTimestamp(self::NOW + $second));
+            Activity::seen();
             Artisan::call('transit:refresh');
         }
 
         $this->assertSame(58, $requests);
+    }
+
+    public function test_with_nobody_there_it_backs_off_and_the_first_request_wakes_it(): void
+    {
+        $requests = 0;
+        Http::fake(function (Request $request) use (&$requests) {
+            $requests += str_contains($request->url(), '511.org') ? 1 : 0;
+
+            return Http::response(Fixtures::feed(now()->getTimestamp(), []));
+        });
+
+        for ($second = 0; $second < 3600; $second += 30) {
+            Carbon::setTestNow(Carbon::createFromTimestamp(self::NOW + $second));
+            Artisan::call('transit:refresh');
+        }
+        $this->assertSame(3 * 4, $requests);
+
+        Carbon::setTestNow(Carbon::createFromTimestamp(self::NOW + 3570));
+        $opened = $this->getJson('/api/regions/bay-area/rail')->assertOk();
+        $this->assertLessThan(self::NOW + 3570 - 600, $opened->json('updated.SF'));
+        // Answered from the cache first, then both 511.org feeds and the alerts were read once.
+        $this->assertSame(3 * 4 + 3, $requests);
+
+        $this->getJson('/api/regions/bay-area/rail')
+            ->assertJsonPath('updated.SF', self::NOW + 3570)
+            ->assertJsonPath('next', self::NOW + 3570 + 60);
+        $this->assertSame(3 * 4 + 3, $requests);
     }
 
     public function test_requests_are_bounded(): void
