@@ -1,5 +1,6 @@
 import { clock } from '../clock';
 import { distanceText } from '../geo';
+import { lineLabel } from '../lines';
 import type { Leg, NearbyLine } from '../nearby';
 import { byWalk, legToShow, minutesUntil } from '../nearby';
 import type { Direction } from '../types';
@@ -35,7 +36,7 @@ export function NearbyList({ lines, agencies, now, timezone, clocks, ways, onWay
               <span className="card-line"><Badge line={line} /><small>{agencies[line.agency]}</small></span>
               <LegButton leg={leg} now={now} timezone={timezone} clocks={clocks(line.agency)} onOpen={() => onOpen(id, leg.direction)} />
               {other !== undefined && (
-                <button type="button" className="swap" aria-label={`${line.code}: show the other direction, to ${other.headsign}`} onClick={() => onWay(id, other.direction)}><Icon name="swap" /></button>
+                <button type="button" className="swap" aria-label={`${lineLabel(line)}: show the other direction, to ${other.headsign}`} onClick={() => onWay(id, other.direction)}><Icon name="swap" /></button>
               )}
             </li>
           );
