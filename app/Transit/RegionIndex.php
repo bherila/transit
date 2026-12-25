@@ -29,7 +29,7 @@ final class RegionIndex
         }
 
         $serves = [];
-        foreach (DB::table('transit_line_stops')->whereIn('agency', $agencies)->orderBy('id')->get() as $row) {
+        foreach (DB::table('transit_line_stops')->select('agency', 'stop', 'line', 'direction')->whereIn('agency', $agencies)->orderBy('id')->get() as $row) {
             // Even for direction 0 and odd for direction 1, to keep the file small.
             $serves["{$row->agency}:{$row->stop}"][] = $position["{$row->agency}:{$row->line}"] * 2 + (int) $row->direction;
         }

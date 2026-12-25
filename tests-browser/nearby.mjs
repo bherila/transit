@@ -34,6 +34,7 @@ async function visit(t, { latitude = 0, accuracy = 10 } = {}) {
 void test('nearby, switch direction, pin, reopen offline and refresh when online', async (t) => {
   const { page, context, state, button } = await visit(t);
   await button(/To Park.*Market.*min/).waitFor();
+  await button(/To Hill.*Scheduled: last.*next/).waitFor();
   assert.deepEqual(await page.getByRole('listitem').locator('.badge').allTextContents(), ['7', 'R']);
   await button(/show the other direction, to Lake/).click();
   await button(/To Lake.*Library.*12 min/).click();
@@ -50,6 +51,7 @@ void test('nearby, switch direction, pin, reopen offline and refresh when online
   assert.equal(shell?.fromServiceWorker(), true);
   const offline = page.getByText(/Offline, saved/);
   await offline.waitFor();
+  await button(/To Hill.*Scheduled: last.*next/).waitFor();
   await button(/To Lake.*Library.*\d+:\d\d/).waitFor();
   await button('Pinned').click();
   await page.getByRole('listitem').getByText('7', { exact: true }).waitFor();

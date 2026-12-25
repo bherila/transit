@@ -27,6 +27,7 @@ function answers(minutes) {
     '/account': { user: null, pins: {}, sign_in_url: null, csrf: '' },
     '/api/regions': { regions: [region], planned: [] },
     '/api/regions/test/index': index,
+    '/api/regions/test/schedule': { days: { day: [now - 3600] }, stops: { 'CT:c': [['CT:R', 0, 'day', [3000, 4200]]] } },
     '/api/regions/test/rail': { ...feed, trips: {} },
     '/api/regions/test/live': {
       ...feed,
