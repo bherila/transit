@@ -6,7 +6,7 @@ export function AccountNote({ account }: { account: AccountState }) {
     return (
       <form className="account" method="post" action="/logout">
         <input type="hidden" name="_token" value={account.csrf} />
-        <span>Pins are saved to your account, {account.user.name}.</span>
+        <span>{account.pending ? 'Waiting to sync pins with your account.' : `Pins are saved to your account, ${account.user.name}.`}</span>
         <button type="submit" className="link-button">Sign out</button>
       </form>
     );

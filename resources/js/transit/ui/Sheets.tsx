@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { LocationState } from '../location';
 import type { Station } from '../nearby';
@@ -15,13 +15,21 @@ interface SheetProps {
 
 function Sheet({ title, close, onClose, children }: SheetProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
   // A modal dialog keeps the keyboard and screen readers inside it, and closes with Escape.
-  useEffect(() => dialog.current?.showModal(), []);
+  useLayoutEffect(() => {
+    const modal = dialog.current;
+    modal?.showModal();
+    closeButton.current?.focus();
+
+    // Closing before React removes the dialog lets the browser restore focus to the opener.
+    return () => modal?.close();
+  }, []);
 
   return (
     <dialog ref={dialog} className="sheet" aria-label={title} onClose={onClose} onClick={(event) => event.target === dialog.current && onClose()}>
       <div className="sheet-body">
-        <div className="sheet-title"><h2>{title}</h2><button type="button" className="text-button" onClick={onClose}>{close}</button></div>
+        <div className="sheet-title"><h2>{title}</h2><button ref={closeButton} type="button" className="text-button" onClick={onClose}>{close}</button></div>
         {children}
       </div>
     </dialog>

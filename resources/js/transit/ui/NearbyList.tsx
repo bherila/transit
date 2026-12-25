@@ -28,16 +28,17 @@ export function NearbyList({ lines, agencies, now, timezone, clocks, ways, onWay
       <ul className="cards">
         {group.lines.map((nearby) => {
           const { id, line, legs } = nearby;
+          const route = `${agencies[line.agency]} ${lineLabel(line)}`;
           const leg = legToShow(nearby, ways[id]);
           const other = legs.find(({ direction }) => direction !== leg?.direction);
           if (leg === undefined) return null;
 
           return (
             <li key={id} className="card">
-              <span className="card-line"><Badge line={line} /><small>{agencies[line.agency]}</small></span>
-              <LegButton leg={leg} now={now} timezone={timezone} clocks={clocks(line.agency)} onOpen={() => onOpen(id, leg.direction)} />
+              <span className="card-line" aria-hidden="true"><Badge line={line} /><small>{agencies[line.agency]}</small></span>
+              <LegButton route={route} leg={leg} now={now} timezone={timezone} clocks={clocks(line.agency)} onOpen={() => onOpen(id, leg.direction)} />
               {other !== undefined && (
-                <button type="button" className="swap" aria-label={`${lineLabel(line)}: show the other direction, to ${other.headsign}`} onClick={() => onWay(id, other.direction)}><Icon name="swap" /></button>
+                <button type="button" className="swap" aria-label={`${route}: show the other direction, to ${other.headsign}`} onClick={() => onWay(id, other.direction)}><Icon name="swap" /></button>
               )}
             </li>
           );
@@ -48,6 +49,7 @@ export function NearbyList({ lines, agencies, now, timezone, clocks, ways, onWay
 }
 
 interface LegButtonProps {
+  route: string;
   leg: Leg;
   now: number;
   timezone: string;
@@ -55,7 +57,7 @@ interface LegButtonProps {
   onOpen: () => void;
 }
 
-function LegButton({ leg, now, timezone, clocks, onOpen }: LegButtonProps) {
+function LegButton({ route, leg, now, timezone, clocks, onOpen }: LegButtonProps) {
   const short = (time: number): string => (clocks || isFar(time, now) ? clock(time, timezone, false) : String(minutesUntil(time, now)));
   const lead = leg.times[leg.lead];
   const missed = leg.times[leg.lead - 1];
@@ -68,6 +70,7 @@ function LegButton({ leg, now, timezone, clocks, onOpen }: LegButtonProps) {
 
   return (
     <button type="button" className="leg" onClick={onOpen}>
+      <span className="visually-hidden">{route}. </span>
       <span className="leg-to">
         <strong>To {leg.headsign}</strong>
         <small>

@@ -1,6 +1,6 @@
 import { distanceText, meters, regionAt, walkMinutes } from '@/transit/geo';
 import type { NearbyLine } from '@/transit/nearby';
-import { byWalk, closestStops, legToShow, nearbyLines, railArrivals, stations, stopsToAsk, worthListing } from '@/transit/nearby';
+import { byWalk, closestStops, legToShow, nearbyLines, pinnedStops, railArrivals, stations, stopsToAsk, worthListing } from '@/transit/nearby';
 
 import { arrival, at, index, NOW } from './fixtures';
 
@@ -90,4 +90,16 @@ describe('the copy kept for tunnels', () => {
   it('lists each station once by name, and no bus stops', () => {
     expect(stations(index).map(({ name }) => name)).toEqual(['24th St', 'Next', 'Too far', 'Tram'].filter((name) => name !== 'Next'));
   });
+});
+
+it('keeps the pinned platform from far away even with a full nearby request', () => {
+  const remote = pinnedStops(index, { lat: 1, lon: 1 }, { 'SF:14': { direction: 1, stopId: 'SF:next' } });
+  const arrivals = { 'SF:next': [arrival('14', 0, 2), arrival('14', 1, 6)] };
+  const [saved] = nearbyLines(index, remote, arrivals, NOW);
+  expect(saved?.legs[0]?.times.map(({ trip }) => trip)).toEqual(['t6']);
+  const crowded: Parameters<typeof stopsToAsk>[0] = Array.from({ length: 90 }, (_, i) => [i, [{ stopId: 'SF:' + i, stopName: 'A', distance: i }]]);
+  const query = stopsToAsk(crowded, stopsToAsk(remote));
+  expect(query).toHaveLength(80);
+  expect(query[0]).toBe('SF:next');
+  expect(pinnedStops(index, at, { 'SF:14': { direction: 1, stopId: 'SF:near' } })).toEqual([]);
 });

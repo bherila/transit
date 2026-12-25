@@ -45,6 +45,7 @@ void test('nearby, switch direction, pin, reopen offline and refresh when online
   await button('Pinned').click();
   await page.getByRole('listitem').getByText('7', { exact: true }).waitFor();
 
+  await button(/To Lake from Library.*12 min/).waitFor();
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await context.setOffline(true);
   const shell = await page.reload();
@@ -55,12 +56,63 @@ void test('nearby, switch direction, pin, reopen offline and refresh when online
   await button(/To Lake.*Library.*\d+:\d\d/).waitFor();
   await button('Pinned').click();
   await page.getByRole('listitem').getByText('7', { exact: true }).waitFor();
+  await button(/To Lake from Library.*\d+:\d\d/).click();
+  await page.getByText(/Pinned here toward Lake/).waitFor();
+  await button('Back').click();
   await button(/^All$/).click();
 
   state.minutes = 24;
   await context.setOffline(false);
   await button(/To Lake.*Library.*24 min/).waitFor();
   assert.equal(await offline.isVisible(), false);
+});
+
+async function fits(page) {
+  await page.evaluate(() => document.fonts.ready);
+  const overflow = await page.locator('html, .home, .demo-board, dialog[open], .screen, .bar, main, li, button, .badge, .sheet-body').evaluateAll(
+    (nodes) => nodes.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.className || el.nodeName),
+  );
+  assert.deepEqual(overflow, []);
+}
+
+void test('route names, keyboard focus and large text fit a narrow viewport', async (t) => {
+  const { page, button } = await visit(t);
+  await page.setViewportSize({ width: 320, height: 568 });
+  const place = button(/Near Market/);
+  await place.waitFor();
+  const route = button(/City Transit 7.*To Park.*Market.*min/);
+  await route.waitFor();
+  await button(/City Transit 7.*show the other direction, to Lake/).waitFor();
+  await fits(page);
+  const badge = page.getByText('7', { exact: true });
+  // Old cached feeds can specify white on mid-gray (under 4.5:1).
+  assert.equal(await badge.evaluate((el) => getComputedStyle(el).color), 'rgb(0, 0, 0)');
+  const size = () => badge.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  const normal = await size();
+  await page.addStyleTag({ content: 'html { font-size: 200%; }' });
+  assert.equal(await size(), normal * 2);
+  await fits(page);
+
+  await place.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await dialog.waitFor();
+  assert.equal(await button('Close').evaluate((el) => el === document.activeElement), true);
+  await fits(page);
+  await button('Close').press('Enter');
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await place.evaluate((el) => el === document.activeElement), true);
+
+  await place.press('Enter');
+  await button('Region: Test Valley').click();
+  await button('Done').waitFor();
+  assert.equal(await button('Done').evaluate((el) => el === document.activeElement), true);
+  await fits(page);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await place.evaluate((el) => el === document.activeElement), true);
+  await route.click();
+  await button('Back').waitFor();
+  await fits(page);
 });
 
 void test('a rough location offers a manual choice', async (t) => {
@@ -99,6 +151,23 @@ void test('explore sample times, install help and a place without requesting loc
   await button(/Central. Change place/).waitFor();
   assert.equal(await button('Pick a place').isVisible(), false);
   await button('Install Nearby').waitFor();
+});
+
+void test('the welcome page and install dialog reflow with enlarged text', async (t) => {
+  const { page, button } = await visit(t, { welcome: true, userAgent: 'iPhone AppleWebKit Safari' });
+  await page.setViewportSize({ width: 320, height: 568 });
+  const install = button('Install Nearby');
+  await install.waitFor();
+  const size = () => install.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  const normal = await size();
+  await page.addStyleTag({ content: 'html { font-size: 200%; }' });
+  assert.equal(await size(), normal * 2);
+  await fits(page);
+  await install.press('Enter');
+  await page.getByRole('dialog').waitFor();
+  await fits(page);
+  await page.keyboard.press('Escape');
+  assert.equal(await install.evaluate((el) => el === document.activeElement), true);
 });
 
 void test('an install offer survives switching screens and uses the original click', async (t) => {

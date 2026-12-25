@@ -8,7 +8,7 @@ const index = {
   region: region.key, name: region.name, timezone: 'UTC', credit: { text: 'Fixture', url: '/' },
   agencies: { CT: 'City Transit' },
   lines: [
-    { agency: 'CT', code: '7', name: 'Loop', mode: 3, color: '000000', text: 'FFFFFF', headsigns: ['Park', 'Lake'] },
+    { agency: 'CT', code: '7', name: 'Loop', mode: 3, color: '777777', text: 'FFFFFF', headsigns: ['Park', 'Lake'] },
     { agency: 'CT', code: 'R', name: 'Rail', mode: 2, color: '334455', text: 'FFFFFF', headsigns: ['Hill'] },
   ],
   stops: [
