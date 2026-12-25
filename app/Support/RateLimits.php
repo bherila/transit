@@ -23,8 +23,21 @@ final class RateLimits
     /** Sign-outs one account (or, signed out already, one address) may make per minute. */
     public const SIGN_OUT_PER_MINUTE = 20;
 
+    /** Saves of one account's pins per minute. */
+    public const PIN_SAVES_PER_MINUTE = 60;
+
+    /** Reads of stops and live times one address may make per minute. An open app makes about four. */
+    public const TRANSIT_READS_PER_MINUTE = 240;
+
     public static function register(): void
     {
+        RateLimiter::for('pins', fn (Request $request): Limit => Limit::perMinute(self::PIN_SAVES_PER_MINUTE)
+            ->by(self::actor($request)));
+
+        // Generous, because phones on one mobile network can share an address.
+        RateLimiter::for('transit', fn (Request $request): Limit => Limit::perMinute(self::TRANSIT_READS_PER_MINUTE)
+            ->by('ip:'.$request->ip()));
+
         // The backstop on every web route (bootstrap/app.php): a write with no limiter of its
         // own still cannot be repeated without bound. Its bucket is separate from every
         // route's own limiter, and generous, so no ordinary session reaches it. Reads are

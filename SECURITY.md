@@ -2,9 +2,8 @@
 
 What this application trusts and does not verify itself. Each entry names the code that makes the
 assumption, so a change to that code is a prompt to revisit the entry. The invariants CI
-enforces are listed under "Security invariants" in [AGENTS.md](AGENTS.md). An app built from
-this template adds its own entries here, such as what its identity provider verifies, and
-removes any that no longer hold.
+enforces are listed under "Security invariants" in [AGENTS.md](AGENTS.md). Add an entry with
+any new assumption, and remove any that no longer hold.
 
 ## Deployment
 

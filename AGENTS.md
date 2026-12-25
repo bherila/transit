@@ -65,8 +65,8 @@ CI enforces these. Each census prints the fix in its failure message, and every 
 - **Input is bounded.** Every `array`/`list` rule has `max:` (or `size:`/`between:`), every date has `after`/`before`, and every year or month key has a range. Cap the span of a from/to window in code. Enforced by `tests/Unit/Security/ValidationBoundsCensusTest.php`.
 - **Only `main` ancestry reaches deploy credentials.** A job with an `environment:`, deploy-class secrets or write-class token permissions must do one of three things: run only on push to `main`, gate on `github.ref == 'refs/heads/main'`, or fail closed on `git merge-base --is-ancestor`. Enforced by `tests/Unit/Security/WorkflowCredentialCensusTest.php` (and `CloudVendorProvenanceTest` for vendor bundles). Also restrict each Environment's deployment branches to `main`.
 - **Authorize on the relationship, not a role flag.** Policies and visibility scopes check how the user is linked to the record (owner, member, grantee), never a bare `isBuyer()`/`isAdmin()`. There is no census for this yet, so it is a review rule.
-- **An MCP server caps JSON-RPC batch size** (refuse or bound a batch before dispatching any of it). The template has no MCP server; add the cap and a test together with one.
-- **When you fix a security bug class**, check the other applications built from this template, and the template itself, for the same class, and file or fix it there. Port the census when one exists.
+- **An MCP server caps JSON-RPC batch size** (refuse or bound a batch before dispatching any of it). There is no MCP server here; add the cap and a test together with one.
+- **When you fix a security bug class**, check the other applications that share this code, for the same class, and file or fix it there. Port the census when one exists.
 - **Trust assumptions** the code relies on but does not verify (for example "the IdP verifies email changes") belong in [SECURITY.md](SECURITY.md).
 
 ## React / TypeScript conventions
