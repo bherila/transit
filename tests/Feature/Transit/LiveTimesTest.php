@@ -177,6 +177,16 @@ final class LiveTimesTest extends TestCase
         $this->assertSame([], $store->arrivals('SF', ['s1'])['s1']);
     }
 
+    public function test_a_future_timestamp_does_not_replace_or_block_real_updates(): void
+    {
+        $store = new LiveStore;
+        $store->put('SF', self::NOW + 3600, [], [], [], []);
+        $store->put('SF', self::NOW, [], [], [], []);
+        Http::fake(['*' => Http::response(Fixtures::feed(self::NOW + 3600, []))]);
+        Artisan::call('transit:refresh');
+        $this->assertSame(self::NOW, $store->updated('SF'));
+    }
+
     public function test_an_outage_keeps_the_last_times_with_their_age(): void
     {
         $this->feeds(muni: [Fixtures::tripUpdate('j1', [['s1', self::NOW + 900], ['s2', self::NOW + 990]])]);

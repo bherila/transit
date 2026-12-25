@@ -5,6 +5,7 @@ namespace App\Transit;
 use App\Transit\Gtfs\RealtimeFeed;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use UnexpectedValueException;
 
 /** Fetches a live feed when it is due and turns it into what the app reads (LiveStore). */
 final readonly class FeedRefresher
@@ -43,6 +44,9 @@ final readonly class FeedRefresher
     public function store(Agency $agency, RealtimeFeed $feed): int
     {
         $now = now()->getTimestamp();
+        if ($feed->timestamp > $now + LiveStore::MAX_CLOCK_SKEW) {
+            throw new UnexpectedValueException('The feed is dated in the future.');
+        }
         $known = $this->trips($agency, array_column($feed->trips, 'trip'));
         $stopIds = DB::table('transit_stops')->where('agency', $agency->key)->pluck('stop', 'feed_stop');
         $rail = DB::table('transit_lines')->where('agency', $agency->key)->where('mode', '!=', self::BUS)->pluck('mode', 'code');

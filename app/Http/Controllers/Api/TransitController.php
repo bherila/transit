@@ -74,7 +74,7 @@ final class TransitController extends Controller
             $updated = $this->live->updated($agency->key);
             // Allow an idle poll plus five minutes of upstream lag and scheduler jitter.
             // Check the producer's timestamp even when the feed has no trips overnight.
-            if ($updated === null || $updated < $now - Activity::IDLE_REFRESH_SECONDS - 300 || $updated > $now + 300) {
+            if ($updated === null || $updated < $now - Activity::IDLE_REFRESH_SECONDS - 300 || $updated > $now + LiveStore::MAX_CLOCK_SKEW) {
                 $unhealthy[] = $agency->key;
             }
         }

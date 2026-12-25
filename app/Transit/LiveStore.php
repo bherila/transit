@@ -17,6 +17,8 @@ use UnexpectedValueException;
  */
 final class LiveStore
 {
+    public const MAX_CLOCK_SKEW = 300;
+
     private const KEEP_SECONDS = 1200;
 
     /** @var array<string, array{version: string, updated: int}|null> */
@@ -59,7 +61,7 @@ final class LiveStore
 
         try {
             $current = Cache::get("transit:live:$agency");
-            if ($current !== null && $updated < $current['updated']) {
+            if ($current !== null && $updated < $current['updated'] && $current['updated'] <= now()->getTimestamp() + self::MAX_CLOCK_SKEW) {
                 throw new UnexpectedValueException('The feed is older than its last update.');
             }
             foreach (array_chunk($values, 500, true) as $chunk) {
