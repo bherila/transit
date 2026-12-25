@@ -10,7 +10,7 @@ Make the smallest coherent change that solves the problem. Include adjacent low-
 
 ## Project shape
 
-- **Stack**: Laravel 13 on PHP ^8.5, React 19 + TypeScript, Vite, Tailwind CSS v4.
+- **Stack**: Laravel 13 on PHP ^8.5, React 19 + TypeScript, Vite, plain CSS.
 - **Package manager**: pnpm — never use npm or npx directly.
 - **Database**: SQLite only in development and tests (in-memory for tests).
 - **Dependency management**: Composer (PHP) + pnpm (JS). Do not mix.

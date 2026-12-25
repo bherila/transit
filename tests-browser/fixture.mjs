@@ -8,7 +8,7 @@ const index = {
   region: region.key, name: region.name, timezone: 'UTC', credit: { text: 'Fixture', url: '/' },
   agencies: { CT: 'City Transit' },
   lines: [
-    { agency: 'CT', code: '7', name: 'Loop', mode: 3, color: '000000', text: 'FFFFFF', headsigns: ['Park', 'Lake'] },
+    { agency: 'CT', code: '7', name: 'Loop', mode: 3, color: '777777', text: 'FFFFFF', headsigns: ['Park', 'Lake'] },
     { agency: 'CT', code: 'R', name: 'Rail', mode: 2, color: '334455', text: 'FFFFFF', headsigns: ['Hill'] },
   ],
   stops: [
@@ -48,6 +48,8 @@ const types = {
 export async function serve(t) {
   const manifest = JSON.parse(readFileSync('public/build/manifest.json', 'utf8'));
   const html = readFileSync('resources/views/app.blade.php', 'utf8')
+    .replace(/\{\{--[\s\S]*?--\}\}/g, '')
+    .replaceAll("{{ config('app.name') }}", 'Nearby')
     .replace('@viteReactRefresh', '')
     .replace(/@vite\(.*\)/, `<link rel="stylesheet" href="/build/${manifest['resources/css/nearby.css'].file}">
       <script type="module" src="/build/${manifest['resources/js/nearby.tsx'].file}"></script>`);
