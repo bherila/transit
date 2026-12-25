@@ -52,13 +52,13 @@ a { color: var(--ink); }
 .badge { flex: none; min-width: 58px; height: 38px; padding: 0 4px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font: 700 26px/1 var(--narrow); white-space: nowrap; }
 .badge-small { font-size: 20px; }
 .badge-tiny { font-size: 17px; }
-.card-legs { flex: 1; min-width: 0; }
-.leg { width: 100%; min-height: 62px; padding: 8px 0; display: flex; align-items: center; gap: 10px; }
-.leg + .leg { border-top: 1px solid var(--line); }
+.leg { flex: 1; min-width: 0; min-height: 66px; padding: 8px 0; display: flex; align-items: center; gap: 10px; }
 .leg small { line-height: 19px; }
 .leg-to { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .leg-to strong { font-size: 18px; line-height: 22px; font-weight: 600; }
 .leg-times { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; white-space: nowrap; }
+.leg-none { flex: none; max-width: 70px; text-align: right; font-size: 15px; line-height: 19px; font-weight: 600; color: var(--mute); }
+.swap { flex: none; align-self: stretch; width: 48px; margin: 4px -10px 4px -4px; display: grid; place-items: center; border-left: 1px solid var(--line); color: var(--mute); }
 .count { font: 700 32px/32px var(--narrow); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .count span { font-size: 17px; font-weight: 600; }
 
@@ -137,3 +137,6 @@ a { color: var(--ink); }
 a.big { display: grid; place-items: center; text-decoration: none; }
 .account { padding: 16px 16px 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; }
 .link-button { min-height: 44px; display: inline-flex; align-items: center; font-weight: 600; text-decoration: underline; }
+
+.rough { padding: 12px 16px; background: var(--card); border-bottom: 1px solid var(--line); font-size: 15px; line-height: 21px; }
+.rough strong { display: block; font-size: 16px; }

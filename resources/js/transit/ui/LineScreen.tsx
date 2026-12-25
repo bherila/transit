@@ -89,7 +89,7 @@ export function LineScreen({ index, line, legs, direction, closest, railTrips, s
               );
             })}
           </ul>
-        ) : <p className="empty">No times for this direction right now.</p>}
+        ) : <p className="empty">None coming in this direction right now.</p>}
         {onward.length > 0 && (
           <section>
             <h3>Where {leg?.lead === 0 ? 'the next one' : 'the one you can catch'} goes</h3>
