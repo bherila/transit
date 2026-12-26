@@ -3,6 +3,10 @@
 namespace App\Http\Controllers\Auth;
 
 use BWH\Auth\Http\Controllers\RelyingPartyLoginController;
+use BWH\Auth\OAuth\OAuthClient;
+use BWH\Auth\Support\IntendedUrl;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\Request;
 
 /**
  * Sign-in, callback and sign-out through the shared identity provider. The package's
@@ -18,4 +22,15 @@ use BWH\Auth\Http\Controllers\RelyingPartyLoginController;
  * account, for example a pending invitation keyed by their normalised address
  * (docs/IDENTITY.md). Override landingUrl() for the page a sign-in lands on.
  */
-final class OAuthLoginController extends RelyingPartyLoginController {}
+final class OAuthLoginController extends RelyingPartyLoginController
+{
+    public function login(Request $request, OAuthClient $oauth): View
+    {
+        // Only the fixed sign-in route goes to the provider. Keep the return path here.
+        IntendedUrl::remember($request);
+
+        return view('auth.login', [
+            'switchAccountUrl' => $oauth->endSessionUrl(route('oauth.redirect')),
+        ]);
+    }
+}
