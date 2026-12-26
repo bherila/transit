@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\FinishBrowserSignOut;
 use App\Support\SignIn;
 use BWH\Auth\Http\Middleware\RequireActiveProviderSession;
 use Illuminate\Foundation\Application;
@@ -30,7 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
         //
         // Then a generous backstop on every web write, in its own bucket
         // (App\Support\RateLimits); routes that send mail keep a tighter limiter of their own.
-        $middleware->web(append: [RequireActiveProviderSession::class, 'throttle:web-writes']);
+        $middleware->web(append: [RequireActiveProviderSession::class, 'throttle:web-writes', FinishBrowserSignOut::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
