@@ -45,7 +45,7 @@ function useSaved<T>(key: string, initial: T): [T, (value: T) => void] {
 }
 
 /** The open line is in the address, so the phone's own Back works. */
-function useOpenLine(): [string | null, Direction, (line: string, direction: Direction, replace?: boolean, pinned?: boolean) => void] {
+function useOpenLine(): [string | null, Direction, boolean, (line: string, direction: Direction, replace?: boolean, pinned?: boolean) => void] {
   const [hash, setHash] = useState(location.hash);
   useEffect(() => {
     const changed = (): void => setHash(location.hash);
@@ -53,7 +53,7 @@ function useOpenLine(): [string | null, Direction, (line: string, direction: Dir
 
     return () => window.removeEventListener('popstate', changed);
   }, []);
-  const match = /^#line=([^&]+)&way=([01])(?:&pinned=1)?$/.exec(hash);
+  const match = /^#line=([^&]+)&way=([01])(&pinned=1)?$/.exec(hash);
 
   let id = null;
   try {
@@ -62,7 +62,7 @@ function useOpenLine(): [string | null, Direction, (line: string, direction: Dir
     // An incomplete percent escape in a shared link falls back to the list.
   }
 
-  return [id, match?.[2] === '1' ? 1 : 0, (line, direction, replace = false, pinned = false) => {
+  return [id, match?.[2] === '1' ? 1 : 0, Boolean(match?.[3]), (line, direction, replace = false, pinned = false) => {
     const next = `#line=${encodeURIComponent(line)}&way=${direction}${pinned ? '&pinned=1' : ''}`;
     history[replace ? 'replaceState' : 'pushState'](null, '', next);
     setHash(next);
@@ -151,8 +151,8 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
   const account = useSyncExternalStore(pinStore.subscribe, pinStore.get);
   const pins = account.pins[region] ?? NO_PINS;
   const targets = account.targets[region];
-  const [filter, setFilter] = useState(() => location.hash.endsWith('&pinned=1') ? 'Pinned' : 'All');
-  const [openLine, direction, open] = useOpenLine();
+  const [openLine, direction, openedFromPins, open] = useOpenLine();
+  const [filter, setFilter] = useState(() => openedFromPins ? 'Pinned' : 'All');
   const [savedWays, setWays] = useSaved<Record<string, Direction>>(`ways:${region}`, {});
   const ways = { ...Object.fromEntries(Object.entries(savedWays).map(([id, way]) => [canonical(id), way])), ...savedWays };
   const chooseWay = (line: string, way: Direction): void => setWays({ ...ways, [line]: way });
@@ -215,7 +215,7 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
     const mine = closestFollowed.filter(([key]) => key >> 1 === position);
     const nearbyLegs = nearbyLines(index, mine, live.arrivals, now, schedule)[0]?.legs ?? [];
     const saved = savedLegs.get(openLine);
-    const legs = filter === 'Pinned' && saved ? [...nearbyLegs.filter((leg) => leg.direction !== saved.direction), saved] : nearbyLegs;
+    const legs = openedFromPins && saved ? [...nearbyLegs.filter((leg) => leg.direction !== saved.direction), saved] : nearbyLegs;
     const current = legs.find((leg) => leg.direction === direction);
     const target = current && { stopId: current.stopId, direction };
     const matches = saved && saved.direction === direction && saved.stopId === current?.stopId;
@@ -227,7 +227,7 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
         savedHere={Boolean(matches)} onSaveStop={() => target && pinStore.setTarget(region, openLine, target)}
         onDirection={(way) => {
           chooseWay(openLine, way);
-          open(openLine, way, true, filter === 'Pinned');
+          open(openLine, way, true, openedFromPins);
         }} onPin={() => pinStore.toggle(region, openLine, target)} />
     );
   }
