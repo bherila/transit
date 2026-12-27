@@ -189,3 +189,55 @@ it('keeps a stop changed while the first save was in flight', async () => {
   await store.sync();
   expect(state.targets['bay']?.['SF:J']?.direction).toBe(1);
 });
+
+function olderDevice(lines: string[]): void {
+  localStorage.setItem('nearby:1:pins', JSON.stringify({ bay: lines }));
+  localStorage.setItem('nearby:1:pins-synced', JSON.stringify({ user: '1', changed: true }));
+}
+
+it('asks about older unsent unpins without removing newer lines or their saved stops', async () => {
+  olderDevice(['SF:J', 'SF:4']);
+  const { state, send } = server({ bay: ['SF:J', 'SF:14', 'SF:2'] });
+  state.targets = { bay: { 'SF:2': station } };
+  const store = new PinStore(send);
+  await store.sync();
+  expect(store.get().pins).toEqual({ bay: ['SF:J', 'SF:4'] });
+  expect(store.get().review).toEqual([{ region: 'bay', line: 'SF:14' }, { region: 'bay', line: 'SF:2' }]);
+  expect(store.get().pending).toBe(true);
+  expect(state.saves).toBe(0);
+
+  store.resolve('bay', 'SF:14', false);
+  await settle();
+  expect(state.saves).toBe(0);
+  state.pins['bay']?.push('SF:3');
+  const reopened = new PinStore(send);
+  await reopened.sync();
+  expect(reopened.get().review).toEqual([{ region: 'bay', line: 'SF:2' }]);
+  reopened.resolve('bay', 'SF:2', true);
+  await settle();
+  expect(state.saves).toBe(1);
+  expect(state.pins).toEqual({ bay: ['SF:J', 'SF:2', 'SF:3', 'SF:4'] });
+  expect(state.targets['bay']).toEqual({ 'SF:2': station });
+  expect(reopened.get()).toMatchObject({ pending: false, review: [] });
+});
+
+it('remembers a possible last unpin only for its owner across account switches', async () => {
+  olderDevice([]);
+  const { state, send } = server({ bay: ['SF:14'] });
+  const store = new PinStore(send);
+  await store.sync();
+  expect(store.get().pending).toBe(true);
+  state.user = { id: '2', name: 'Taylor' };
+  state.pins = { bay: ['SF:3'] };
+  await store.sync();
+  expect(store.get()).toMatchObject({ pins: { bay: ['SF:3'] }, pending: false, review: [] });
+  state.user = { id: '1', name: 'Sam' };
+  state.pins = { bay: ['SF:14'] };
+  const reopened = new PinStore(send);
+  await reopened.sync();
+  expect(reopened.get()).toMatchObject({ pins: { bay: [] }, review: [{ region: 'bay', line: 'SF:14' }] });
+  expect(state.saves).toBe(0);
+  reopened.resolve('bay', 'SF:14', false);
+  await settle();
+  expect(state.pins).toEqual({ bay: [] });
+});

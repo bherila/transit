@@ -15,7 +15,7 @@ import { load, save } from '../saved';
 import { useSchedule } from '../schedule';
 import { summarize } from '../status';
 import type { Direction, Region } from '../types';
-import { AccountNote } from './AccountNote';
+import { AccountNote, PinReview } from './AccountNote';
 import { Outside, Welcome } from './FullScreens';
 import { Icon } from './Icon';
 import { InstallButton } from './InstallButton';
@@ -256,6 +256,9 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
       {!live.online && <p className="banner" role="status"><Icon name="offline" /><span><strong>Offline{savedAt !== '' && `, saved ${savedAt}`}</strong>Times will update when you’re back online.</span></p>}
       {live.online && stopped !== null && <p className="banner" role="status"><Icon name="warning" /><span><strong>{stopped}</strong>Check the sign at your stop. We’ll keep trying.</span></p>}
       <main className="scroll">
+        {account.review.length > 0 && (isPinned
+          ? <PinReview pins={account.review} onResolve={(key, line, keep) => pinStore.resolve(key, line, keep)} />
+          : <button type="button" className="trouble" onClick={() => setFilter('Pinned')}><Icon name="warning" /><span>Review offline pin changes</span><Icon name="next" size={18} /></button>)}
         {!isPinned && late.length > 0 && (
           <button type="button" className="trouble" onClick={() => setFilter('Pinned')}>
             <Icon name="warning" /><span>{late.length === 1 ? `${late.map(({ line }) => lineLabel(line))[0]}: ${late[0]?.summary.head.toLowerCase()}` : `Delays on ${late.length} pinned lines: ${late.map(({ line }) => lineLabel(line)).join(', ')}`}</span><Icon name="next" size={18} />
@@ -271,7 +274,7 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
         )}
         {isPinned && account.notice !== null && <p className="notice" role="status">{account.notice}</p>}
         {isPinned
-          ? (pinned.length > 0 ? <PinnedList pinned={pinned} agencies={index.agencies} now={now} timezone={index.timezone} clocks={clocks} onOpen={(id) => open(id, savedLegs.get(id)?.direction ?? ways[id] ?? 0, false, true)} /> : <Empty title="No pinned lines yet" text="Open a route and tap the pin to save its stop and direction here." />)
+          ? (pinned.length > 0 ? <PinnedList pinned={pinned} agencies={index.agencies} now={now} timezone={index.timezone} clocks={clocks} onOpen={(id) => open(id, savedLegs.get(id)?.direction ?? ways[id] ?? 0, false, true)} /> : account.review.length === 0 && <Empty title="No pinned lines yet" text="Open a route and tap the pin to save its stop and direction here." />)
           : (shown.length > 0 ? <NearbyList lines={shown} agencies={index.agencies} now={now} timezone={index.timezone} clocks={clocks} ways={ways} onWay={chooseWay} onOpen={open} /> : <Empty title={`Nothing ${agency === undefined ? '' : `from ${filter} `}near here right now`} text={live.online ? 'Try another place, or pin a line to follow it from anywhere.' : 'Pick a station to see the train times saved on this phone.'} />)}
         {isPinned && <AccountNote account={account} />}
         <p className="credit"><a href={index.credit.url}>{index.credit.text}</a>. Walking times are estimates.</p>
