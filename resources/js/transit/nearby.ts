@@ -1,5 +1,6 @@
 import type { PinTarget } from './account';
 import { meters, walkMinutes } from './geo';
+import type { DisplayIndex } from './lines';
 import { canonical } from './lines';
 import type { Departures, Schedule } from './schedule';
 import { scheduled } from './schedule';
@@ -49,15 +50,16 @@ interface Choice {
 }
 
 /** The closest stops for each line and direction, keyed as in StopRow, closest line first. */
-export function closestStops(index: RegionIndex, at: Position, only?: ReadonlySet<string>): [key: number, choices: Choice[]][] {
+export function closestStops(index: DisplayIndex, at: Position, only?: ReadonlySet<string>): [key: number, choices: Choice[]][] {
   const found = new Map<number, Choice[]>();
 
-  for (const [stopId, stopName, lat, lon, serves] of index.stops) {
+  const { sources } = index;
+  for (const [stopId, stopName, lat, lon, serves] of sources?.stops ?? index.stops) {
     const distance = meters(at, { lat, lon });
     if (only === undefined && distance > RAIL_METERS) continue;
 
     for (const key of serves) {
-      const line = index.lines[key >> 1];
+      const line = index.lines[(sources?.displayKey(key) ?? key) >> 1];
       if (line === undefined) continue;
       if (only !== undefined ? !only.has(lineId(line)) : line.mode === BUS && distance > BUS_METERS) continue;
 
@@ -68,7 +70,21 @@ export function closestStops(index: RegionIndex, at: Position, only?: ReadonlySe
     }
   }
 
-  return [...found].sort(([, a], [, b]) => (a[0]?.distance ?? 0) - (b[0]?.distance ?? 0));
+  const combined = new Map<number, Choice[]>();
+  if (sources) {
+    for (const [key, choices] of found) {
+      const display = sources.displayKey(key);
+      const previous = combined.get(display);
+      if (!previous) {
+        combined.set(display, choices);
+        continue;
+      }
+      const unique = new Map([...previous, ...choices].map((choice) => [choice.stopId, choice]));
+      combined.set(display, [...unique.values()].sort((a, b) => a.distance - b.distance));
+    }
+  }
+
+  return [...(sources ? combined : found)].sort(([, a], [, b]) => (a[0]?.distance ?? 0) - (b[0]?.distance ?? 0));
 }
 
 /** The stops to ask the server about, closest lines first. */
