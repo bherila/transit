@@ -15,7 +15,7 @@ import { load, save } from '../saved';
 import { useSchedule } from '../schedule';
 import { summarize } from '../status';
 import type { Direction, Region } from '../types';
-import { AccountNote } from './AccountNote';
+import { AccountNote, PinReview } from './AccountNote';
 import { Outside, Welcome } from './FullScreens';
 import { Icon } from './Icon';
 import { InstallButton } from './InstallButton';
@@ -45,7 +45,7 @@ function useSaved<T>(key: string, initial: T): [T, (value: T) => void] {
 }
 
 /** The open line is in the address, so the phone's own Back works. */
-function useOpenLine(): [string | null, Direction, (line: string, direction: Direction, replace?: boolean, pinned?: boolean) => void] {
+function useOpenLine(): [string | null, Direction, boolean, (line: string, direction: Direction, replace?: boolean, pinned?: boolean) => void] {
   const [hash, setHash] = useState(location.hash);
   useEffect(() => {
     const changed = (): void => setHash(location.hash);
@@ -53,7 +53,7 @@ function useOpenLine(): [string | null, Direction, (line: string, direction: Dir
 
     return () => window.removeEventListener('popstate', changed);
   }, []);
-  const match = /^#line=([^&]+)&way=([01])(?:&pinned=1)?$/.exec(hash);
+  const match = /^#line=([^&]+)&way=([01])(&pinned=1)?$/.exec(hash);
 
   let id = null;
   try {
@@ -62,7 +62,7 @@ function useOpenLine(): [string | null, Direction, (line: string, direction: Dir
     // An incomplete percent escape in a shared link falls back to the list.
   }
 
-  return [id, match?.[2] === '1' ? 1 : 0, (line, direction, replace = false, pinned = false) => {
+  return [id, match?.[2] === '1' ? 1 : 0, Boolean(match?.[3]), (line, direction, replace = false, pinned = false) => {
     const next = `#line=${encodeURIComponent(line)}&way=${direction}${pinned ? '&pinned=1' : ''}`;
     history[replace ? 'replaceState' : 'pushState'](null, '', next);
     setHash(next);
@@ -151,8 +151,8 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
   const account = useSyncExternalStore(pinStore.subscribe, pinStore.get);
   const pins = account.pins[region] ?? NO_PINS;
   const targets = account.targets[region];
-  const [filter, setFilter] = useState(() => location.hash.endsWith('&pinned=1') ? 'Pinned' : 'All');
-  const [openLine, direction, open] = useOpenLine();
+  const [openLine, direction, openedFromPins, open] = useOpenLine();
+  const [filter, setFilter] = useState(() => openedFromPins ? 'Pinned' : 'All');
   const [savedWays, setWays] = useSaved<Record<string, Direction>>(`ways:${region}`, {});
   const ways = { ...Object.fromEntries(Object.entries(savedWays).map(([id, way]) => [canonical(id), way])), ...savedWays };
   const chooseWay = (line: string, way: Direction): void => setWays({ ...ways, [line]: way });
@@ -215,7 +215,7 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
     const mine = closestFollowed.filter(([key]) => key >> 1 === position);
     const nearbyLegs = nearbyLines(index, mine, live.arrivals, now, schedule)[0]?.legs ?? [];
     const saved = savedLegs.get(openLine);
-    const legs = filter === 'Pinned' && saved ? [...nearbyLegs.filter((leg) => leg.direction !== saved.direction), saved] : nearbyLegs;
+    const legs = openedFromPins && saved ? [...nearbyLegs.filter((leg) => leg.direction !== saved.direction), saved] : nearbyLegs;
     const current = legs.find((leg) => leg.direction === direction);
     const target = current && { stopId: current.stopId, direction };
     const matches = saved && saved.direction === direction && saved.stopId === current?.stopId;
@@ -227,7 +227,7 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
         savedHere={Boolean(matches)} onSaveStop={() => target && pinStore.setTarget(region, openLine, target)}
         onDirection={(way) => {
           chooseWay(openLine, way);
-          open(openLine, way, true, filter === 'Pinned');
+          open(openLine, way, true, openedFromPins);
         }} onPin={() => pinStore.toggle(region, openLine, target)} />
     );
   }
@@ -256,6 +256,9 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
       {!live.online && <p className="banner" role="status"><Icon name="offline" /><span><strong>Offline{savedAt !== '' && `, saved ${savedAt}`}</strong>Times will update when you’re back online.</span></p>}
       {live.online && stopped !== null && <p className="banner" role="status"><Icon name="warning" /><span><strong>{stopped}</strong>Check the sign at your stop. We’ll keep trying.</span></p>}
       <main className="scroll">
+        {account.review.length > 0 && (isPinned
+          ? <PinReview pins={account.review} onResolve={(key, line, keep) => pinStore.resolve(key, line, keep)} />
+          : <button type="button" className="trouble" onClick={() => setFilter('Pinned')}><Icon name="warning" /><span>Review offline pin changes</span><Icon name="next" size={18} /></button>)}
         {!isPinned && late.length > 0 && (
           <button type="button" className="trouble" onClick={() => setFilter('Pinned')}>
             <Icon name="warning" /><span>{late.length === 1 ? `${late.map(({ line }) => lineLabel(line))[0]}: ${late[0]?.summary.head.toLowerCase()}` : `Delays on ${late.length} pinned lines: ${late.map(({ line }) => lineLabel(line)).join(', ')}`}</span><Icon name="next" size={18} />
@@ -271,7 +274,7 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
         )}
         {isPinned && account.notice !== null && <p className="notice" role="status">{account.notice}</p>}
         {isPinned
-          ? (pinned.length > 0 ? <PinnedList pinned={pinned} agencies={index.agencies} now={now} timezone={index.timezone} clocks={clocks} onOpen={(id) => open(id, savedLegs.get(id)?.direction ?? ways[id] ?? 0, false, true)} /> : <Empty title="No pinned lines yet" text="Open a route and tap the pin to save its stop and direction here." />)
+          ? (pinned.length > 0 ? <PinnedList pinned={pinned} agencies={index.agencies} now={now} timezone={index.timezone} clocks={clocks} onOpen={(id) => open(id, savedLegs.get(id)?.direction ?? ways[id] ?? 0, false, true)} /> : account.review.length === 0 && <Empty title="No pinned lines yet" text="Open a route and tap the pin to save its stop and direction here." />)
           : (shown.length > 0 ? <NearbyList lines={shown} agencies={index.agencies} now={now} timezone={index.timezone} clocks={clocks} ways={ways} onWay={chooseWay} onOpen={open} /> : <Empty title={`Nothing ${agency === undefined ? '' : `from ${filter} `}near here right now`} text={live.online ? 'Try another place, or pin a line to follow it from anywhere.' : 'Pick a station to see the train times saved on this phone.'} />)}
         {isPinned && <AccountNote account={account} />}
         <p className="credit"><a href={index.credit.url}>{index.credit.text}</a>. Walking times are estimates.</p>

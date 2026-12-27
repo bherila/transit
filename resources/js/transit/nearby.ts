@@ -1,5 +1,6 @@
 import type { PinTarget } from './account';
 import { meters, walkMinutes } from './geo';
+import type { DisplayIndex } from './lines';
 import { canonical } from './lines';
 import type { Departures, Schedule } from './schedule';
 import { scheduled } from './schedule';
@@ -49,15 +50,16 @@ interface Choice {
 }
 
 /** The closest stops for each line and direction, keyed as in StopRow, closest line first. */
-export function closestStops(index: RegionIndex, at: Position, only?: ReadonlySet<string>): [key: number, choices: Choice[]][] {
+export function closestStops(index: DisplayIndex, at: Position, only?: ReadonlySet<string>): [key: number, choices: Choice[]][] {
   const found = new Map<number, Choice[]>();
 
-  for (const [stopId, stopName, lat, lon, serves] of index.stops) {
+  const { sources } = index;
+  for (const [stopId, stopName, lat, lon, serves] of sources?.stops ?? index.stops) {
     const distance = meters(at, { lat, lon });
     if (only === undefined && distance > RAIL_METERS) continue;
 
     for (const key of serves) {
-      const line = index.lines[key >> 1];
+      const line = index.lines[(sources?.displayKey(key) ?? key) >> 1];
       if (line === undefined) continue;
       if (only !== undefined ? !only.has(lineId(line)) : line.mode === BUS && distance > BUS_METERS) continue;
 
@@ -68,7 +70,21 @@ export function closestStops(index: RegionIndex, at: Position, only?: ReadonlySe
     }
   }
 
-  return [...found].sort(([, a], [, b]) => (a[0]?.distance ?? 0) - (b[0]?.distance ?? 0));
+  const combined = new Map<number, Choice[]>();
+  if (sources) {
+    for (const [key, choices] of found) {
+      const display = sources.displayKey(key);
+      const previous = combined.get(display);
+      if (!previous) {
+        combined.set(display, choices);
+        continue;
+      }
+      const unique = new Map([...previous, ...choices].map((choice) => [choice.stopId, choice]));
+      combined.set(display, [...unique.values()].sort((a, b) => a.distance - b.distance));
+    }
+  }
+
+  return [...(sources ? combined : found)].sort(([, a], [, b]) => (a[0]?.distance ?? 0) - (b[0]?.distance ?? 0));
 }
 
 /** The stops to ask the server about, closest lines first. */
@@ -136,13 +152,17 @@ export function nearbyLines(index: RegionIndex, closest: [number, Choice[]][], a
   return [...lines.values()].sort((a, b) => a.distance - b.distance);
 }
 
+/** Prefer predictions, then upcoming scheduled service. A past departure alone is quiet. */
+const service = (leg: Leg): number => leg.times.length > 0 ? 2 : leg.scheduled?.next !== undefined ? 1 : 0;
+const coming = ({ legs }: NearbyLine): boolean => legs.some((leg) => service(leg) > 0);
+
 /** A line with nothing coming is worth a place in the list only when its stop is close. */
-export const worthListing = ({ distance, legs }: NearbyLine): boolean => distance <= BUS_METERS || legs.some(({ times }) => times.length > 0);
+export const worthListing = (line: NearbyLine): boolean => line.distance <= BUS_METERS || coming(line);
 
 /** The direction to show for a line: the one chosen before, else one with something coming, else the closer. */
 export function legToShow({ legs }: NearbyLine, chosen: Direction | undefined): Leg | undefined {
   return legs.find(({ direction }) => direction === chosen) ?? [...legs].sort((a, b) =>
-    Number(b.times.length > 0) - Number(a.times.length > 0) || Math.round(a.distance / SAME_METERS) - Math.round(b.distance / SAME_METERS) || a.direction - b.direction)[0];
+    service(b) - service(a) || Math.round(a.distance / SAME_METERS) - Math.round(b.distance / SAME_METERS) || a.direction - b.direction)[0];
 }
 
 export const minutesUntil = (time: number, now: number): number => Math.max(0, Math.floor((time - now) / 60));
@@ -155,7 +175,6 @@ export function byWalk(lines: NearbyLine[]): { label: string; lines: NearbyLine[
 
   return BANDS.map(([label, upTo]) => {
     const near = lines.filter(({ walk }) => walk > from && walk <= upTo);
-    const coming = ({ legs }: NearbyLine): boolean => legs.some(({ times }) => times.length > 0);
     const group = { label, lines: [...near.filter(coming), ...near.filter((line) => !coming(line))] };
     from = upTo;
 

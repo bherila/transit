@@ -1,5 +1,29 @@
 import type { AccountState } from '../account';
 
+interface PinReviewProps {
+  pins: AccountState['review'];
+  onResolve: (region: string, line: string, keep: boolean) => void;
+}
+
+export function PinReview({ pins, onResolve }: PinReviewProps) {
+  return (
+    <section className="rough">
+      <p><strong>Review offline pin changes</strong>These lines are in your account but missing here. You may have unpinned them offline or added them on another device. Choose which to keep before syncing.</p>
+      {pins.map(({ region, line }) => {
+        const label = `${line.replace(':', ' ')} (${region})`;
+
+        return (
+          <div className="pin-choice" key={`${region}:${line}`}>
+            <span>{label}</span>
+            <button type="button" className="link-button" aria-label={`Keep ${label}`} onClick={() => onResolve(region, line, true)}>Keep</button>
+            <button type="button" className="link-button" aria-label={`Unpin ${label}`} onClick={() => onResolve(region, line, false)}>Unpin</button>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 /** Under the pinned lines. Nothing shows until sign-in is set up and the server has answered. */
 export function AccountNote({ account }: { account: AccountState }) {
   if (account.user !== null) {

@@ -23,6 +23,7 @@ export interface Account extends SavedLines {
 
 export interface AccountState extends SavedLines {
   pending: boolean;
+  review: Pin[];
   user: Account['user'];
   signInUrl: string | null;
   csrf: string;
@@ -33,18 +34,25 @@ export interface AccountState extends SavedLines {
 /** As many in a region as an account can hold (App\Http\Requests\SavePinsRequest). */
 export const MOST_PINS = 50;
 
-/** True pins the line alone, false removes it. A stop pins the line in that direction. */
-interface Edit {
+interface Pin {
   region: string;
   line: string;
+}
+
+/** True pins the line alone, false removes it. A stop pins the line in that direction. */
+interface Edit extends Pin {
   target: PinTarget | boolean;
 }
+
+/** Older devices had no edit log. Freeze just the ambiguous lines on first contact. */
+type Legacy = 'unknown' | Pin[];
 
 interface Synced {
   user: string | null;
   changed: boolean;
   /** Older versions only recorded whether anything changed. */
   edits?: Edit[];
+  legacy?: Legacy;
 }
 
 export type Request = (method: 'GET' | 'PUT', path: string, csrf?: string, body?: unknown) => Promise<unknown>;
@@ -96,11 +104,13 @@ function apply(saved: SavedLines, edits: Edit[]): SavedLines {
 export class PinStore {
   private state: AccountState = {
     ...normalized(load<Pins>('pins') ?? {}, load<Targets>('pin-targets') ?? {}),
-    user: null, signInUrl: null, csrf: '', notice: null, pending: false,
+    user: null, signInUrl: null, csrf: '', notice: null, pending: false, review: [],
   };
   private readonly synced = load<Synced>('pins-synced');
   private owner = this.synced?.user ?? null;
   private edits = this.synced?.edits ?? (this.owner === null || this.synced?.changed ? additions(this.state) : []);
+  private legacy: Legacy | undefined = this.synced?.legacy
+    ?? (this.owner !== null && this.synced?.changed && !this.synced.edits ? 'unknown' : undefined);
   private listeners = new Set<() => void>();
   private syncing = false;
   private retry: ReturnType<typeof setTimeout> | undefined;
@@ -133,7 +143,14 @@ export class PinStore {
     if (this.state.pins[region]?.includes(line)) this.edit({ region, line, target });
   }
 
+  resolve(region: string, line: string, keep: boolean): void {
+    if (!this.state.review.some((pin) => pin.region === region && pin.line === line)) return;
+    this.edit({ region, line, target: keep });
+  }
+
   private edit(edit: Edit): void {
+    const review = this.state.review.filter(({ region, line }) => region !== edit.region || line !== edit.line);
+    if (review.length !== this.state.review.length) this.set({ review });
     this.edits = [...this.edits.filter(({ region, line }) => region !== edit.region || line !== edit.line), edit];
     this.keep(apply(this.state, [edit]), null);
     void this.sync();
@@ -147,7 +164,7 @@ export class PinStore {
 
     try {
       const account = (await this.send('GET', '/account')) as Account;
-      const session = { user: account.user, signInUrl: account.sign_in_url, csrf: account.csrf };
+      const session = { user: account.user, signInUrl: account.sign_in_url, csrf: account.csrf, review: [] };
       if (account.user === null) {
         this.set(session);
 
@@ -159,12 +176,30 @@ export class PinStore {
         this.edits = additions(this.state);
       } else if (user !== this.owner) {
         // The previous owner's offline edits belong to them even if another user signs in.
-        save(`pending:${this.owner}`, this.edits);
-        this.edits = load<Edit[]>(`pending:${user}`) ?? [];
+        save(`pending:${this.owner}`, { edits: this.edits, legacy: this.legacy });
+        const pending = load<Edit[] | { edits: Edit[]; legacy?: Legacy }>(`pending:${user}`) ?? [];
+        this.edits = Array.isArray(pending) ? pending : pending.edits;
+        this.legacy = Array.isArray(pending) ? undefined : pending.legacy;
       }
       this.owner = user;
       const sent = this.edits;
-      const merged = apply(normalized(account.pins, account.targets ?? {}), sent);
+      const remote = normalized(account.pins, account.targets ?? {});
+      if (this.legacy) {
+        // A missing line could be an offline unpin or another device's addition. Keep the
+        // local view and don't write either interpretation until the owner decides.
+        const candidates = this.legacy === 'unknown' ? additions(remote).map(({ region, line }) => ({ region, line })) : this.legacy;
+        const review = candidates.filter((pin) => remote.pins[pin.region]?.includes(pin.line)
+          && !sent.some(({ region, line }) => pin.region === region && pin.line === line));
+        if (review.length) {
+          this.legacy = review;
+          const local = apply(remote, review.map((pin) => ({ ...pin, target: false })));
+          this.keep(apply(local, sent), null, { ...session, review });
+
+          return;
+        }
+        this.legacy = undefined;
+      }
+      const merged = apply(remote, sent);
       let notice = this.state.notice;
       for (const [region, lines] of Object.entries(merged.pins)) {
         if (lines.length <= MOST_PINS) continue;
@@ -187,18 +222,22 @@ export class PinStore {
     } finally {
       this.syncing = false;
     }
-    if (this.edits.length > 0 && navigator.onLine) {
+    if (this.pending && navigator.onLine) {
       this.retry = setTimeout(() => void this.sync(), this.retryDelay);
       this.retryDelay = Math.min(60_000, this.retryDelay * 2);
     }
   }
 
-  private record(): void {
-    this.set({ pending: this.edits.length > 0 });
-    save('pins-synced', { user: this.owner, changed: this.edits.length > 0, edits: this.edits });
+  private get pending(): boolean {
+    return this.edits.length > 0 || this.legacy !== undefined;
   }
 
-  private keep({ pins, targets }: SavedLines, notice: string | null, session?: Pick<AccountState, 'user' | 'signInUrl' | 'csrf'>): void {
+  private record(): void {
+    this.set({ pending: this.pending });
+    save('pins-synced', { user: this.owner, changed: this.pending, edits: this.edits, legacy: this.legacy });
+  }
+
+  private keep({ pins, targets }: SavedLines, notice: string | null, session?: Pick<AccountState, 'user' | 'signInUrl' | 'csrf' | 'review'>): void {
     this.record();
     save('pins', pins);
     save('pin-targets', targets);

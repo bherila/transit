@@ -18,8 +18,13 @@ export function lineLabel({ agency, code }: Line): string {
   return agency === 'SF' ? names[code] ?? code : code;
 }
 
+export interface DisplayIndex extends RegionIndex {
+  /** Select the nearest platforms per source before combining matching directions. */
+  sources?: { stops: StopRow[]; displayKey: (key: number) => number };
+}
+
 /** Keep the original index in storage. Combine both calendars' stops even when opening offline. */
-export function displayIndex(index: RegionIndex): RegionIndex {
+export function displayIndex(index: RegionIndex): DisplayIndex {
   const lines: Line[] = [];
   let local: number | undefined;
   const positions = index.lines.map((line) => {
@@ -38,8 +43,13 @@ export function displayIndex(index: RegionIndex): RegionIndex {
   });
   if (local === undefined) return index;
 
-  return { ...index, lines, stops: index.stops.map(([id, name, lat, lon, serves]): StopRow =>
-    [id, name, lat, lon, [...new Set(serves.map((key) => (positions[key >> 1] ?? (key >> 1)) * 2 + (key & 1)))]] ) };
+  const displayKey = (key: number): number => (positions[key >> 1] ?? (key >> 1)) * 2 + (key & 1);
+
+  return {
+    ...index, lines, sources: { stops: index.stops, displayKey },
+    stops: index.stops.map(([id, name, lat, lon, serves]): StopRow =>
+      [id, name, lat, lon, [...new Set(serves.map(displayKey))]]),
+  };
 }
 
 export function lineStatus(lines: Record<string, LineStatus> | undefined, id: string): LineStatus | undefined {

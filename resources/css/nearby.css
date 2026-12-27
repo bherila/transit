@@ -130,6 +130,8 @@ a.big { display: grid; place-items: center; text-decoration: none; }
 
 .rough { padding: 12px 16px; background: var(--card); border-bottom: 1px solid var(--line); font-size: 0.9375rem; line-height: 1.3125rem; }
 .rough strong { display: block; font-size: 1rem; }
+.pin-choice { display: flex; gap: 16px; align-items: center; }
+.pin-choice span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 /* Reflow by available text width, including when the reader increases the default font. */
 @container (width < 24rem) {

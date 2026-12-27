@@ -40,11 +40,16 @@ const AFTER_MS = 4_000;
 const RETRY_MS = 8_000;
 const TIMEOUT_MS = 12_000;
 
-export async function fetchJson(path: string): Promise<unknown> {
-  const response = await fetch(path, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (!response.ok) throw new Error(`The server answered ${response.status}.`);
+export async function fetchJson(path: string, controller = new AbortController()): Promise<unknown> {
+  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const response = await fetch(path, { headers: { Accept: 'application/json' }, signal: controller.signal });
+    if (!response.ok) throw new Error(`The server answered ${response.status}.`);
 
-  return response.json();
+    return await response.json();
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 /**

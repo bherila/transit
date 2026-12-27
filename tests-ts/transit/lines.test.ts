@@ -1,7 +1,8 @@
 import { PinStore } from '@/transit/account';
 import { canonical, displayIndex, lineLabel, lineStatus, sourceIds } from '@/transit/lines';
-import { closestStops, nearbyLines } from '@/transit/nearby';
+import { closestStops, nearbyLines, stopsToAsk } from '@/transit/nearby';
 import { save } from '@/transit/saved';
+import type { Schedule } from '@/transit/schedule';
 import type { Line } from '@/transit/types';
 
 import { arrival, at, index, NOW } from './fixtures';
@@ -40,4 +41,25 @@ it('keeps unknown delays when both calendars have vehicles', () => {
     'CT:Local Weekend': { running: { ...running, unknown: true }, alerts: [] },
   }, 'CT:Local Weekday');
   expect(combined?.running).toMatchObject({ trips: 2, unknown: true });
+});
+
+it('keeps the two closest stops per calendar before choosing a combined Local leg', () => {
+  const combined = displayIndex({ ...index, lines: [line('Local Weekday'), line('Local Weekend')],
+    stops: [
+      ['CT:a', 'A', 0.001, 0, [0]],
+      ['CT:b', 'B', 0.002, 0, [0]],
+      ['CT:c', 'C', 0.003, 0, [2]],
+      ['CT:d', 'D', 0.004, 0, [0, 2]],
+      ['CT:e', 'E', 0.005, 0, [2]],
+    ] });
+  const closest = closestStops(combined, at);
+  expect(stopsToAsk(closest)).toEqual(['CT:a', 'CT:b', 'CT:c', 'CT:d']);
+  const live = { 'CT:c': [arrival('Local Weekend', 0, 20)] };
+  const [local] = nearbyLines(combined, closest, live, NOW);
+  expect(local?.legs).toHaveLength(1);
+  expect(local?.legs[0]).toMatchObject({ stopId: 'CT:c', times: [{ trip: 't20' }] });
+
+  const followed = closestStops(combined, { lat: -1, lon: 0 }, new Set(['CT:Local Weekday']));
+  const scheduled: Schedule = { days: { weekend: [NOW] }, stops: { 'CT:c': [['CT:Local Weekend', 0, 'weekend', [600]]] } };
+  expect(nearbyLines(combined, followed, {}, NOW, scheduled)[0]?.legs[0]).toMatchObject({ stopId: 'CT:c', scheduled: { next: NOW + 600 } });
 });
