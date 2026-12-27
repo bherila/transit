@@ -20,17 +20,26 @@ export function useSchedule(region: string, stops: string[], online: boolean, no
   useEffect(() => {
     if (!online || !query) return;
     let active = true;
-    const timer = setTimeout(() => {
-      void fetchJson(`/api/regions/${region}/schedule?stops=${query}`).then((result) => {
+    let delay = 5000;
+    let controller: AbortController | undefined;
+    const refresh = (): void => {
+      controller = new AbortController();
+      void fetchJson(`/api/regions/${region}/schedule?stops=${query}`, controller).then((result) => {
         if (!active) return;
         setSchedule(result as Schedule);
         save(key, result);
-      }, () => undefined);
-    }, 300);
+      }, () => {
+        if (!active) return;
+        timer = setTimeout(refresh, delay);
+        delay = Math.min(60_000, delay * 2);
+      });
+    };
+    let timer = setTimeout(refresh, 300);
 
     return () => {
       active = false;
       clearTimeout(timer);
+      controller?.abort();
     };
   }, [key, region, query, online, hour]);
 

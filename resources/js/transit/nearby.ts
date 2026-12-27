@@ -152,13 +152,17 @@ export function nearbyLines(index: RegionIndex, closest: [number, Choice[]][], a
   return [...lines.values()].sort((a, b) => a.distance - b.distance);
 }
 
+/** Prefer predictions, then upcoming scheduled service. A past departure alone is quiet. */
+const service = (leg: Leg): number => leg.times.length > 0 ? 2 : leg.scheduled?.next !== undefined ? 1 : 0;
+const coming = ({ legs }: NearbyLine): boolean => legs.some((leg) => service(leg) > 0);
+
 /** A line with nothing coming is worth a place in the list only when its stop is close. */
-export const worthListing = ({ distance, legs }: NearbyLine): boolean => distance <= BUS_METERS || legs.some(({ times }) => times.length > 0);
+export const worthListing = (line: NearbyLine): boolean => line.distance <= BUS_METERS || coming(line);
 
 /** The direction to show for a line: the one chosen before, else one with something coming, else the closer. */
 export function legToShow({ legs }: NearbyLine, chosen: Direction | undefined): Leg | undefined {
   return legs.find(({ direction }) => direction === chosen) ?? [...legs].sort((a, b) =>
-    Number(b.times.length > 0) - Number(a.times.length > 0) || Math.round(a.distance / SAME_METERS) - Math.round(b.distance / SAME_METERS) || a.direction - b.direction)[0];
+    service(b) - service(a) || Math.round(a.distance / SAME_METERS) - Math.round(b.distance / SAME_METERS) || a.direction - b.direction)[0];
 }
 
 export const minutesUntil = (time: number, now: number): number => Math.max(0, Math.floor((time - now) / 60));
@@ -171,7 +175,6 @@ export function byWalk(lines: NearbyLine[]): { label: string; lines: NearbyLine[
 
   return BANDS.map(([label, upTo]) => {
     const near = lines.filter(({ walk }) => walk > from && walk <= upTo);
-    const coming = ({ legs }: NearbyLine): boolean => legs.some(({ times }) => times.length > 0);
     const group = { label, lines: [...near.filter(coming), ...near.filter((line) => !coming(line))] };
     from = upTo;
 
