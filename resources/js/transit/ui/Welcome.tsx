@@ -7,6 +7,7 @@ import { BayArt } from './BayArt';
 import { Icon } from './Icon';
 import { InstallButton } from './InstallButton';
 import { Countdown } from './NearbyList';
+import { ToolboxLink } from './ToolboxLink';
 
 interface WelcomeProps {
   onLocation: () => void;
@@ -18,6 +19,7 @@ export function Welcome({ onLocation, onChoose }: WelcomeProps) {
     <div className="home">
       <header className="home-nav">
         <div className="wordmark"><img src="/icons/icon-192.png" alt="" width="38" height="38" />Nearby</div>
+        <ToolboxLink />
         <InstallButton />
       </header>
       <main>

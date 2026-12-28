@@ -25,6 +25,7 @@ import { NearbyList } from './NearbyList';
 import type { PinnedLine } from './PinnedList';
 import { PinnedList } from './PinnedList';
 import { PlaceSheet, RegionSheet } from './Sheets';
+import { ToolboxLink } from './ToolboxLink';
 
 interface Regions {
   regions: Region[];
@@ -247,6 +248,7 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
             <span><strong>{title}</strong><small>{locating ? 'Finding you' : index.name}{savedAt !== '' && (onScreen.every(clocks) ? `, last update ${savedAt}` : `, updated ${ago(now - updated)}`)}</small></span>
             <Icon name="down" size={18} />
           </button>
+          <ToolboxLink />
           <InstallButton compact />
         </div>
         <div className="chips" role="group" aria-label="Show">

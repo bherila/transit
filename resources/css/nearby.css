@@ -250,3 +250,6 @@ a.big { display: grid; place-items: center; text-decoration: none; }
   .home h1 { font-size: 2.25rem; }
   .home-actions button { padding-block: 8px; }
 }
+
+.toolbox-link { display: inline-flex; align-items: center; gap: 3px; min-height: 40px; margin-left: auto; font-size: .875rem; font-weight: 600; color: inherit; text-decoration: none; }
+.toolbox-link:hover, .toolbox-link:focus-visible { text-decoration: underline; }
