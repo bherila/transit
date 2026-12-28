@@ -19,6 +19,7 @@ import { AccountNote, PinReview } from './AccountNote';
 import { Outside, Welcome } from './FullScreens';
 import { Icon } from './Icon';
 import { InstallButton } from './InstallButton';
+import { ToolboxLink } from './ToolboxLink';
 import type { TripStops } from './LineScreen';
 import { LineScreen } from './LineScreen';
 import { NearbyList } from './NearbyList';
@@ -247,6 +248,7 @@ function RegionApp({ region, device, place, locationState, rough, placesOpen, re
             <span><strong>{title}</strong><small>{locating ? 'Finding you' : index.name}{savedAt !== '' && (onScreen.every(clocks) ? `, last update ${savedAt}` : `, updated ${ago(now - updated)}`)}</small></span>
             <Icon name="down" size={18} />
           </button>
+          <ToolboxLink />
           <InstallButton compact />
         </div>
         <div className="chips" role="group" aria-label="Show">
