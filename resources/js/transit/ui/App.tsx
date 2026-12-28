@@ -19,13 +19,13 @@ import { AccountNote, PinReview } from './AccountNote';
 import { Outside, Welcome } from './FullScreens';
 import { Icon } from './Icon';
 import { InstallButton } from './InstallButton';
-import { ToolboxLink } from './ToolboxLink';
 import type { TripStops } from './LineScreen';
 import { LineScreen } from './LineScreen';
 import { NearbyList } from './NearbyList';
 import type { PinnedLine } from './PinnedList';
 import { PinnedList } from './PinnedList';
 import { PlaceSheet, RegionSheet } from './Sheets';
+import { ToolboxLink } from './ToolboxLink';
 
 interface Regions {
   regions: Region[];

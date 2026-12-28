@@ -6,8 +6,8 @@ import { Badge } from './Badge';
 import { BayArt } from './BayArt';
 import { Icon } from './Icon';
 import { InstallButton } from './InstallButton';
-import { ToolboxLink } from './ToolboxLink';
 import { Countdown } from './NearbyList';
+import { ToolboxLink } from './ToolboxLink';
 
 interface WelcomeProps {
   onLocation: () => void;
