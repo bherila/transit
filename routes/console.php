@@ -19,3 +19,6 @@ foreach (Region::all() as $region) {
             ->withoutOverlapping(30);
     }
 }
+
+// Moves accounts here when two accounts of one person are merged at the identity provider.
+Schedule::command('bherila-auth:consume-identity-merges')->everyFiveMinutes()->withoutOverlapping(30)->runInBackground();
